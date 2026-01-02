@@ -1,0 +1,53 @@
+[project]
+name = "scalepad-agent-api"
+version = "0.1.0"
+description = "Agent API and ingestion pipeline for desktop usage data."
+requires-python = ">=3.12,<3.13"
+authors = [
+  { name = "ScalePad", email = "engineering@scalepad.com" },
+]
+dependencies = [
+  "psycopg2-binary==2.9.9",
+  "boto3==1.34.0",
+  "fastapi==0.115.0",
+  "uvicorn[standard]==0.30.6",
+]
+
+[tool.uv]
+cache-dir = ".uv"
+default-groups = ["dev"]
+
+[dependency-groups]
+dev = [
+  "ruff",
+  "ty",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I"]
+ignore = [
+  "E203",  # whitespace before ':', conflicts with black-style formatters
+  "E501",  # line length handled by formatter
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["agent_api"]
+section-order = ["future", "standard-library", "third-party", "first-party", "local-folder"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+
+[tool.ty]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["src"]

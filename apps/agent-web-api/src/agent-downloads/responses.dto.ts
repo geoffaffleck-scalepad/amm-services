@@ -1,0 +1,100 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export class AgentPlatformArtifactDto {
+  @ApiProperty({ example: 'ScalepadAgent-1.8.3.msi' })
+  filename!: string;
+
+  @ApiProperty({ example: 'application/octet-stream' })
+  content_type!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 12345678 })
+  size_bytes!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'abcdef...' })
+  sha256!: string | null;
+
+  @ApiProperty({ description: 'Download URL (may later become a signed URL).' })
+  download_url!: string;
+}
+
+export class AgentPlatformsDto {
+  @ApiPropertyOptional({ type: AgentPlatformArtifactDto, nullable: true })
+  windows!: AgentPlatformArtifactDto | null;
+
+  @ApiPropertyOptional({ type: AgentPlatformArtifactDto, nullable: true })
+  macos!: AgentPlatformArtifactDto | null;
+}
+
+export class AgentReleaseDto {
+  @ApiProperty({ enum: ['stable'] })
+  channel!: 'stable';
+
+  @ApiProperty({ example: '1.8.3' })
+  version!: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2025-12-30T01:23:45Z',
+    description: 'ISO-8601 timestamp (UTC) when published.',
+  })
+  published_at!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 'https://github.com/Scalepad/scalepad-agent/releases/tag/v1.8.3',
+  })
+  notes_url!: string | null;
+
+  @ApiProperty({ type: AgentPlatformsDto })
+  platforms!: AgentPlatformsDto;
+}
+
+export class AgentReleasesListResponseDto {
+  @ApiProperty({ type: [AgentReleaseDto] })
+  items!: AgentReleaseDto[];
+
+  @ApiProperty({ nullable: true })
+  next_cursor!: string | null;
+
+  @ApiProperty()
+  has_more!: boolean;
+}
+
+export class AgentDownloadLinksStableDto {
+  @ApiProperty({ example: '0.0.1' })
+  version!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.example.com/agent/windows/0.0.1/ScalepadAgent-0.0.1.msi' })
+  windows!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 462848 })
+  windows_size_bytes!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.example.com/agent/macos/0.0.1/ScalepadAgent-0.0.1.pkg' })
+  macos!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 8065307 })
+  macos_size_bytes!: number | null;
+}
+
+export class AgentDownloadLinksLatestDto {
+  @ApiProperty({ example: 'https://cdn.example.com/agent/windows/latest/ScalepadAgent.msi' })
+  windows!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 462848 })
+  windows_size_bytes!: number | null;
+
+  @ApiProperty({ example: 'https://cdn.example.com/agent/macos/latest/ScalepadAgent.pkg' })
+  macos!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 8065307 })
+  macos_size_bytes!: number | null;
+}
+
+export class AgentDownloadLinksResponseDto {
+  @ApiProperty({ type: AgentDownloadLinksStableDto })
+  stable!: AgentDownloadLinksStableDto;
+
+  @ApiProperty({ type: AgentDownloadLinksLatestDto })
+  latest!: AgentDownloadLinksLatestDto;
+}

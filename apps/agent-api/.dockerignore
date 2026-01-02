@@ -1,0 +1,23 @@
+.git
+.gitignore
+.DS_Store
+
+# Python
+.venv
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+.ruff_cache
+.pytest_cache
+
+# Builds / artifacts
+dist
+.lambda_build
+.uv
+
+# Local / misc
+localstack
+infra/terraform/.terraform
+infra/terraform/terraform.tfstate
+infra/terraform/terraform.tfstate.backup

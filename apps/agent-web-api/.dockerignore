@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+.git
+.github
+.env
+.env.*
+.terraform
+infra/terraform/.terraform
+infra/terraform/terraform.tfstate*
+*.log
+

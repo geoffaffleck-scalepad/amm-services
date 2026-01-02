@@ -1,0 +1,118 @@
+name: Agent API (Lambda) Deploy
+
+on:
+  push:
+    branches: [main, staging, dev]
+    paths:
+      - "apps/agent-api/src/agent_api/**"
+      - "apps/agent-api/pyproject.toml"
+      - "apps/agent-api/uv.lock"
+      - "apps/agent-api/requirements.txt"
+      - "apps/agent-api/requirements.lambda.txt"
+      - ".github/workflows/agent-api-lambda-deploy.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deployment environment (e.g. dev, staging, prod)"
+        required: false
+        default: "dev"
+
+env:
+  AWS_REGION: us-east-2
+  PROJECT_NAME: scalepad-agent-api
+  DEFAULT_ENVIRONMENT: dev
+
+jobs:
+  deploy-lambda:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/agent-api
+
+    steps:
+      - name: Determine environment
+        id: env
+        run: |
+          if [ -n "${{ github.event.inputs.environment }}" ]; then
+            echo "env_name=${{ github.event.inputs.environment }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "env_name=${DEFAULT_ENVIRONMENT}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+
+      - name: Sync dependencies with uv (including dev tools)
+        run: uv sync --dev
+
+      - name: Lint and type-check
+        run: |
+          uv run ruff check src
+          uv run ty check
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.lambda.txt
+
+      - name: Build Lambda artifact
+        run: |
+          mkdir -p dist
+          rm -rf lambda_build
+          mkdir -p lambda_build
+          # Install dependencies into build dir
+          pip install -r requirements.lambda.txt -t lambda_build
+          # Copy application code
+          cp -R src/agent_api lambda_build/agent_api
+          cd lambda_build
+          zip -r ../dist/agent_api.zip .
+
+      - name: Verify Lambda artifact contents
+        run: python scripts/verify_lambda_artifact.py
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+
+      - name: Deploy Lambda code
+        env:
+          ENV_NAME: ${{ steps.env.outputs.env_name }}
+        run: |
+          ARTIFACT_PATH="dist/agent_api.zip"
+          if [ ! -f "$ARTIFACT_PATH" ]; then
+            echo "Lambda artifact not found at $ARTIFACT_PATH"
+            exit 1
+          fi
+
+          # Function names must match Terraform definitions:
+          # "${var.project_name}-<suffix>-${var.environment}"
+          ENROLLMENT_FN="${PROJECT_NAME}-enrollment-tokens-${ENV_NAME}"
+          DEVICES_FN="${PROJECT_NAME}-devices-register-${ENV_NAME}"
+          UPLOAD_FN="${PROJECT_NAME}-upload-${ENV_NAME}"
+          UPLOAD_TO_S3_FN="${PROJECT_NAME}-upload-to-s3-${ENV_NAME}"
+
+          echo "Deploying Lambda functions to environment: ${ENV_NAME}"
+
+          for FN in "$ENROLLMENT_FN" "$DEVICES_FN" "$UPLOAD_FN" "$UPLOAD_TO_S3_FN"; do
+            echo "Updating function code for ${FN}..."
+            aws lambda update-function-code \
+              --region "${AWS_REGION}" \
+              --function-name "${FN}" \
+              --zip-file "fileb://${ARTIFACT_PATH}"
+          done
+

@@ -1,0 +1,95 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: agent_usage
+      POSTGRES_USER: agent_app
+      POSTGRES_PASSWORD: agent_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./apps/agent-api/db/migrations:/docker-entrypoint-initdb.d:ro
+
+  localstack:
+    image: localstack/localstack:2.3
+    environment:
+      - SERVICES=sqs,s3
+      - AWS_DEFAULT_REGION=us-east-2
+      - DEBUG=1
+    ports:
+      - "4567:4566"
+    volumes:
+      # This repo’s init script lives under infra/ (not ./localstack).
+      - ./apps/agent-api/infra/localstack:/etc/localstack/init/ready.d
+
+  agent-api:
+    build:
+      context: ./apps/agent-api
+      dockerfile: Dockerfile
+    depends_on:
+      - db
+      - localstack
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: agent_usage
+      DB_USER: agent_app
+      DB_PASSWORD: agent_password
+      AWS_REGION: us-east-2
+      USAGE_BUCKET: local-usage-bucket
+      USAGE_QUEUE_URL: http://localstack:4566/000000000000/local-usage-queue
+      SQS_ENDPOINT_URL: http://localstack:4566
+      S3_ENDPOINT_URL: http://localstack:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    ports:
+      - "8080:8080"
+
+  upload-worker:
+    build:
+      context: ./apps/agent-api
+      dockerfile: Dockerfile
+    depends_on:
+      - db
+      - localstack
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: agent_usage
+      DB_USER: agent_app
+      DB_PASSWORD: agent_password
+      AWS_REGION: us-east-2
+      USAGE_BUCKET: local-usage-bucket
+      USAGE_QUEUE_URL: http://localstack:4566/000000000000/local-usage-queue
+      SQS_ENDPOINT_URL: http://localstack:4566
+      S3_ENDPOINT_URL: http://localstack:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    command: ["python", "-m", "agent_api.local_upload_worker"]
+
+  web-api:
+    build:
+      context: ./apps/agent-web-api
+      dockerfile: Dockerfile
+    environment:
+      PORT: "3100"
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: agent_usage
+      DB_USER: agent_app
+      DB_PASSWORD: agent_password
+      DATABASE_SSL: "false"
+      COGNITO_ISSUER: https://cognito-idp.us-east-2.amazonaws.com/us-east-2_vE1jyWqBn
+      COGNITO_AUDIENCE: jldhekp64brvnlq5lp0t7bo91
+      INGESTION_API_BASE_URL: http://agent-api:8080
+      INGESTION_API_TIMEOUT_MS: "5000"
+      IDEMPOTENCY_KEY_HEADER: Idempotency-Key
+      PRIVACY_MIN_GROUP_THRESHOLD: "5"
+    depends_on:
+      - db
+    ports:
+      - "${WEB_API_HOST_PORT:-3100}:3100"
+
+volumes:
+  db-data:

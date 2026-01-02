@@ -1,0 +1,246 @@
+name: Agent Web API Deploy
+
+on:
+  push:
+    branches: [main, staging, dev]
+    paths:
+      - "apps/agent-web-api/Dockerfile"
+      - "apps/agent-web-api/package.json"
+      - "apps/agent-web-api/package-lock.json"
+      - "apps/agent-web-api/src/**"
+      - "infra/terraform/environments/**/web-api/**"
+      - "packages/contracts/**"
+      - ".github/workflows/agent-web-api-deploy.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deployment environment (e.g. dev, staging, prod)"
+        required: false
+        default: "dev"
+
+env:
+  AWS_REGION: us-east-2
+  PROJECT_NAME: scalepad-agent
+  DEFAULT_ENVIRONMENT: dev
+  ECR_REPOSITORY: scalepad-agent-api-upload-ingest
+  CONTAINER_NAME: api
+
+jobs:
+  deploy-ecs:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    environment: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.environment || github.ref_name }}
+
+    steps:
+      - name: Determine environment
+        id: env
+        run: |
+          set -euo pipefail
+          if [ -n "${{ github.event.inputs.environment }}" ]; then
+            echo "env_name=${{ github.event.inputs.environment }}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ github.ref_name }}" ]; then
+            echo "env_name=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "env_name=${DEFAULT_ENVIRONMENT}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Select AWS role ARN
+        id: aws-role
+        run: |
+          set -euo pipefail
+          if [ -n "${{ secrets.AWS_OIDC_ROLE_ARN }}" ]; then
+            echo "role_arn=${{ secrets.AWS_OIDC_ROLE_ARN }}" >> "$GITHUB_OUTPUT"
+            echo "role_source=AWS_OIDC_ROLE_ARN" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ secrets.AWS_ROLE_TO_ASSUME }}" ]; then
+            echo "role_arn=${{ secrets.AWS_ROLE_TO_ASSUME }}" >> "$GITHUB_OUTPUT"
+            echo "role_source=AWS_ROLE_TO_ASSUME" >> "$GITHUB_OUTPUT"
+          else
+            echo "Missing AWS_OIDC_ROLE_ARN (preferred) or AWS_ROLE_TO_ASSUME secret"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ steps.aws-role.outputs.role_arn }}
+
+      - name: Login to Amazon ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up containerd
+        uses: crazy-max/ghaction-setup-containerd@v3
+
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Set image refs
+        id: refs
+        env:
+          ENV_NAME: ${{ steps.env.outputs.env_name }}
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+        run: |
+          set -euo pipefail
+          IMAGE_TAG="${GITHUB_SHA::7}"
+
+          BASE_REF="${ECR_REGISTRY}/${ECR_REPOSITORY}:${ENV_NAME}"
+          SOURCE_REF="${ECR_REGISTRY}/${ECR_REPOSITORY}:${ENV_NAME}-${IMAGE_TAG}"
+          SOCI_REF="${ECR_REGISTRY}/${ECR_REPOSITORY}:${ENV_NAME}-soci-${IMAGE_TAG}"
+          SOCI_LATEST_REF="${ECR_REGISTRY}/${ECR_REPOSITORY}:${ENV_NAME}-soci-latest"
+          IMAGE_TAR="/tmp/scalepad-agent-web-api-image.tar"
+
+          echo "base_ref=${BASE_REF}" >> "$GITHUB_OUTPUT"
+          echo "source_ref=${SOURCE_REF}" >> "$GITHUB_OUTPUT"
+          echo "soci_ref=${SOCI_REF}" >> "$GITHUB_OUTPUT"
+          echo "soci_latest_ref=${SOCI_LATEST_REF}" >> "$GITHUB_OUTPUT"
+          echo "image_tar=${IMAGE_TAR}" >> "$GITHUB_OUTPUT"
+
+      - name: Build image (OCI tar, zstd)
+        uses: docker/build-push-action@v4
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: apps/agent-web-api
+          file: apps/agent-web-api/Dockerfile
+          platforms: linux/amd64
+          push: false
+          tags: |
+            ${{ steps.refs.outputs.base_ref }}
+            ${{ steps.refs.outputs.source_ref }}
+          outputs: type=oci,dest=${{ steps.refs.outputs.image_tar }},compression=zstd,compression-level=22
+
+      - name: Import image into containerd
+        run: |
+          set -euo pipefail
+          sudo ctr --namespace default i import --digests --all-platforms "${{ steps.refs.outputs.image_tar }}"
+
+      - name: Install SOCI CLI
+        uses: lerentis/soci-installer@v1.1.0
+        with:
+          soci-release: v0.10.0
+
+      - name: Generate SOCI v2 index
+        env:
+          SOURCE_REF: ${{ steps.refs.outputs.source_ref }}
+          TARGET_REF: ${{ steps.refs.outputs.soci_ref }}
+          SOCI_LATEST_REF: ${{ steps.refs.outputs.soci_latest_ref }}
+        run: |
+          set -euo pipefail
+          export SOCI_DATA_DIR="$PWD/.soci"
+          export SOCI_CONTENT_STORE="$PWD/.soci/content"
+          export SOCI_INDEX_STORE="$PWD/.soci/index"
+          export SOCI_CAS_DIR="$PWD/.soci/cas"
+          export SOCI_METADATA_DIR="$PWD/.soci/metadata"
+          mkdir -p "$SOCI_CONTENT_STORE" "$SOCI_INDEX_STORE" "$SOCI_CAS_DIR" "$SOCI_METADATA_DIR"
+          sudo mkdir -p /var/lib/soci-snapshotter-grpc
+          sudo chown "$USER":"$USER" /var/lib/soci-snapshotter-grpc
+
+          SOCI_BIN="$(command -v soci || true)"
+          if [ -z "$SOCI_BIN" ]; then
+            echo "soci binary not found on PATH after installation"
+            exit 1
+          fi
+
+          echo "Generating SOCI image index (v2) for ${SOURCE_REF}..."
+          sudo "$SOCI_BIN" --namespace default convert "$SOURCE_REF" "$TARGET_REF"
+
+          # Keep a stable tag per environment for easy rollbacks / Terraform defaults.
+          sudo ctr --namespace default i tag "$TARGET_REF" "$SOCI_LATEST_REF"
+
+      - name: Push images and SOCI index
+        id: push-images
+        env:
+          AWS_REGION: ${{ env.AWS_REGION }}
+          BASE_REF: ${{ steps.refs.outputs.base_ref }}
+          SOURCE_REF: ${{ steps.refs.outputs.source_ref }}
+          TARGET_REF: ${{ steps.refs.outputs.soci_ref }}
+          SOCI_LATEST_REF: ${{ steps.refs.outputs.soci_latest_ref }}
+        run: |
+          set -euo pipefail
+          PASSWORD="$(aws ecr get-login-password --region "$AWS_REGION")"
+
+          echo "Pushing base image ${BASE_REF}..."
+          sudo ctr --namespace default i push --user "AWS:${PASSWORD}" "$BASE_REF"
+
+          echo "Pushing versioned image ${SOURCE_REF}..."
+          sudo ctr --namespace default i push --user "AWS:${PASSWORD}" "$SOURCE_REF"
+
+          echo "Pushing SOCI index image ${TARGET_REF}..."
+          sudo ctr --namespace default i push --user "AWS:${PASSWORD}" "$TARGET_REF"
+
+          echo "Pushing SOCI latest image ${SOCI_LATEST_REF}..."
+          sudo ctr --namespace default i push --user "AWS:${PASSWORD}" "$SOCI_LATEST_REF"
+
+          # Deploy the SOCI-tagged artifact to ECS for faster cold starts.
+          echo "image_uri=${TARGET_REF}" >> "$GITHUB_OUTPUT"
+
+      - name: Update ECS task definition image
+        id: update-task-def
+        env:
+          ENV_NAME: ${{ steps.env.outputs.env_name }}
+          IMAGE_URI: ${{ steps.push-images.outputs.image_uri }}
+          FAMILY: ${{ secrets.ECS_TASK_FAMILY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FAMILY}" ]; then
+            FAMILY="${PROJECT_NAME}-task"
+          fi
+          echo "Updating ECS task definition for family: ${FAMILY}"
+
+          TASK_DEF_JSON=$(aws ecs describe-task-definition \
+            --task-definition "${FAMILY}" \
+            --query 'taskDefinition' \
+            --output json)
+
+          NEW_TASK_DEF=$(echo "${TASK_DEF_JSON}" | jq \
+            --arg IMAGE "${IMAGE_URI}" \
+            --arg NAME "${CONTAINER_NAME}" \
+            ' .containerDefinitions |= map( if .name == $NAME then .image = $IMAGE else . end)
+              | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)' )
+
+          echo "${NEW_TASK_DEF}" > task-def.json
+
+          echo "Registering new task definition revision..."
+          NEW_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://task-def.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "New task definition ARN: ${NEW_ARN}"
+          echo "task_def_arn=${NEW_ARN}" >> "$GITHUB_OUTPUT"
+
+      - name: Update ECS service to latest task definition
+        env:
+          ECS_CLUSTER: ${{ secrets.ECS_CLUSTER }}
+          ECS_SERVICE: ${{ secrets.ECS_SERVICE }}
+          TASK_DEF_ARN: ${{ steps.update-task-def.outputs.task_def_arn }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TASK_DEF_ARN}" ]; then
+            echo "No task definition ARN from previous step; aborting."
+            exit 1
+          fi
+
+          # Allow running without explicitly configured ECS_* secrets by using
+          # Terraform's default naming pattern for this repo.
+          CLUSTER_NAME="$(echo "${ECS_CLUSTER:-}" | tr -d '\r' | xargs || true)"
+          SERVICE_NAME="$(echo "${ECS_SERVICE:-}" | tr -d '\r' | xargs || true)"
+
+          if [ -z "${CLUSTER_NAME}" ]; then
+            CLUSTER_NAME="${PROJECT_NAME}-cluster"
+          fi
+          if [ -z "${SERVICE_NAME}" ]; then
+            SERVICE_NAME="${PROJECT_NAME}-svc"
+          fi
+
+          aws ecs update-service \
+            --cluster "${CLUSTER_NAME}" \
+            --service "${SERVICE_NAME}" \
+            --task-definition "${TASK_DEF_ARN}" \
+            --force-new-deployment

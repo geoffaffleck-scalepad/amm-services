@@ -1,0 +1,10 @@
+.lambda_build/*
+dist/agent_api.zip
+infra/.terraform/*
+.ruff_cache/*
+.uv/*
+.venv/*
+src/agent_api/handlers/__pycache__/*
+src/agent_api/ecs/__pycache__/*
+src/agent_api/domain/__pycache__/*
+src/agent_api/__pycache__/*

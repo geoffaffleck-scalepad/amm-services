@@ -1,0 +1,30 @@
+FROM python:3.12-slim AS build
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# Install runtime dependencies into an isolated venv so we can copy only what we need
+# into the final image (smaller layers, better cacheability, SOCI-friendly).
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:${PATH}"
+
+COPY requirements.ingest.txt .
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir --no-compile -r requirements.ingest.txt
+
+FROM python:3.12-slim AS runtime
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV PATH="/opt/venv/bin:${PATH}"
+ENV PYTHONPATH=/app/src
+
+COPY --from=build /opt/venv /opt/venv
+COPY src ./src
+
+# Run the ECS ingest worker, which processes gzipped JSON agent uploads from S3 into Postgres.
+CMD ["python", "-m", "agent_api.ecs.upload_ingest"]

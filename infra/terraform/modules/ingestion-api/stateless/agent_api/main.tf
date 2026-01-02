@@ -91,15 +91,6 @@ locals {
   enrollment_tokens_auth_type     = local.enrollment_tokens_authorizer_enabled ? "JWT" : "NONE"
 }
 
-locals {
-  # Centralized Terraform lives under `infra/terraform/...`, while the Lambda artifact is built
-  # from `apps/agent-api` and lands under `apps/agent-api/dist/agent_api.zip`.
-  #
-  # We keep this as a repo-relative path so you can run Terraform from this root without
-  # needing to copy artifacts into the infra tree.
-  agent_api_zip_path = abspath("${path.root}/../../../../../apps/agent-api/dist/agent_api.zip")
-}
-
 resource "aws_apigatewayv2_stage" "default" {
   api_id = aws_apigatewayv2_api.http.id
   name   = "$default"
@@ -120,8 +111,8 @@ resource "aws_lambda_function" "enrollment_tokens" {
   timeout = 60
   handler = "agent_api.handlers.enrollment_tokens.handler"
 
-  filename         = local.agent_api_zip_path
-  source_code_hash = fileexists(local.agent_api_zip_path) ? filebase64sha256(local.agent_api_zip_path) : null
+  s3_bucket = var.lambda_artifacts_bucket_name
+  s3_key    = var.lambda_artifacts_key
 
   environment {
     variables = {
@@ -143,8 +134,8 @@ resource "aws_lambda_function" "devices_register" {
   timeout = 60
   handler = "agent_api.handlers.devices_register.handler"
 
-  filename         = local.agent_api_zip_path
-  source_code_hash = fileexists(local.agent_api_zip_path) ? filebase64sha256(local.agent_api_zip_path) : null
+  s3_bucket = var.lambda_artifacts_bucket_name
+  s3_key    = var.lambda_artifacts_key
 
   environment {
     variables = {
@@ -166,8 +157,8 @@ resource "aws_lambda_function" "upload" {
   timeout = 60
   handler = "agent_api.handlers.upload.handler"
 
-  filename         = local.agent_api_zip_path
-  source_code_hash = fileexists(local.agent_api_zip_path) ? filebase64sha256(local.agent_api_zip_path) : null
+  s3_bucket = var.lambda_artifacts_bucket_name
+  s3_key    = var.lambda_artifacts_key
 
   environment {
     variables = {
@@ -189,8 +180,8 @@ resource "aws_lambda_function" "upload_to_s3" {
   timeout = 60
   handler = "agent_api.handlers.upload_to_s3.handler"
 
-  filename         = local.agent_api_zip_path
-  source_code_hash = fileexists(local.agent_api_zip_path) ? filebase64sha256(local.agent_api_zip_path) : null
+  s3_bucket = var.lambda_artifacts_bucket_name
+  s3_key    = var.lambda_artifacts_key
 
   environment {
     variables = {

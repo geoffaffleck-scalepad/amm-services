@@ -44,6 +44,13 @@ module "upload_ingest_ecr" {
   environment  = var.environment
 }
 
+module "lambda_artifacts" {
+  source = "../../../modules/ingestion-api/stateful/s3_lambda_artifacts"
+
+  project_name = var.project_name
+  environment  = var.environment
+}
+
 module "agent_api" {
   source = "../../../modules/ingestion-api/stateless/agent_api"
 
@@ -59,6 +66,11 @@ module "agent_api" {
 
   enrollment_tokens_jwt_issuer   = local.enrollment_tokens_jwt_issuer
   enrollment_tokens_jwt_audience = local.enrollment_tokens_jwt_audience
+
+  # Lambda code is deployed out-of-band (CI) by uploading to S3 and updating function code.
+  # Terraform still needs these fields for function creation/updates, but we keep them stable.
+  lambda_artifacts_bucket_name = module.lambda_artifacts.bucket_name
+  lambda_artifacts_key         = "agent-api/${var.environment}/agent_api.zip"
 }
 
 module "upload_ingest_ecs" {

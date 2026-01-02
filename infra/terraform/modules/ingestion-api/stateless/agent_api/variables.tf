@@ -34,6 +34,15 @@ variable "db_master_secret_arn" {
   type = string
 }
 
+# Lambda code package location (S3-based deployments).
+variable "lambda_artifacts_bucket_name" {
+  type = string
+}
+
+variable "lambda_artifacts_key" {
+  type = string
+}
+
 # Optional JWT authorizer configuration for enrollment token management endpoints.
 # If issuer/audience are unset, routes will be deployed without an authorizer.
 variable "enrollment_tokens_jwt_issuer" {

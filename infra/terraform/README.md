@@ -41,3 +41,13 @@ terraform init -migrate-state
 ```
 
 If you’re migrating from a different bucket/key or need to override settings, use `-reconfigure` and pass backend config flags.
+
+## Lambda deployments (S3)
+
+The ingestion API Lambda functions are deployed using S3-based code packages:
+
+- Terraform creates a dedicated artifacts bucket per environment:
+  - `${project_name}-lambda-artifacts-${environment}-${region}`
+- CI uploads `dist/agent_api.zip` to a stable key:
+  - `agent-api/<env>/agent_api.zip`
+- CI updates the Lambda functions from that S3 object (optionally pinned to the uploaded version ID).

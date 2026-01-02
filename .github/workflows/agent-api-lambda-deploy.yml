@@ -21,6 +21,9 @@ env:
   AWS_REGION: us-east-2
   PROJECT_NAME: scalepad-agent-api
   DEFAULT_ENVIRONMENT: dev
+  # Convention: Terraform creates this bucket as `${PROJECT_NAME}-lambda-artifacts-${ENV}-${AWS_REGION}`.
+  # CI uploads the artifact there and updates Lambda functions from S3 (no local zip uploads).
+  LAMBDA_ARTIFACTS_BUCKET_PREFIX: scalepad-agent-api-lambda-artifacts
 
 jobs:
   deploy-lambda:
@@ -99,6 +102,25 @@ jobs:
             exit 1
           fi
 
+          BUCKET="${LAMBDA_ARTIFACTS_BUCKET_PREFIX}-${ENV_NAME}-${AWS_REGION}"
+          KEY="agent-api/${ENV_NAME}/agent_api.zip"
+
+          echo "Uploading Lambda artifact to s3://${BUCKET}/${KEY}..."
+          VERSION_ID="$(aws s3api put-object \
+            --bucket "${BUCKET}" \
+            --key "${KEY}" \
+            --body "${ARTIFACT_PATH}" \
+            --query VersionId \
+            --output text)"
+
+          VERSION_ARG=()
+          if [ -n "${VERSION_ID}" ] && [ "${VERSION_ID}" != "null" ]; then
+            VERSION_ARG=(--s3-object-version "${VERSION_ID}")
+            echo "Uploaded S3 object version: ${VERSION_ID}"
+          else
+            echo "S3 did not return a VersionId (bucket versioning may be disabled)."
+          fi
+
           # Function names must match Terraform definitions:
           # "${var.project_name}-<suffix>-${var.environment}"
           ENROLLMENT_FN="${PROJECT_NAME}-enrollment-tokens-${ENV_NAME}"
@@ -113,6 +135,7 @@ jobs:
             aws lambda update-function-code \
               --region "${AWS_REGION}" \
               --function-name "${FN}" \
-              --zip-file "fileb://${ARTIFACT_PATH}"
+              --s3-bucket "${BUCKET}" \
+              --s3-key "${KEY}" \
+              "${VERSION_ARG[@]}"
           done
-

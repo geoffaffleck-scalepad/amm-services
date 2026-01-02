@@ -1,4 +1,10 @@
 data "aws_region" "current" {}
+data "aws_caller_identity" "current" {}
+
+locals {
+  # Allow any revision of this family.
+  upload_ingest_task_definition_arn_pattern = "arn:aws:ecs:${data.aws_region.current.id}:${data.aws_caller_identity.current.account_id}:task-definition/${aws_ecs_task_definition.upload_ingest.family}:*"
+}
 
 # CloudWatch Logs group for ECS ingest tasks
 resource "aws_cloudwatch_log_group" "upload_ingest" {
@@ -117,6 +123,13 @@ resource "aws_ecs_task_definition" "upload_ingest" {
   cpu                      = "512"
   memory                   = "1024"
 
+  # CI/CD registers new revisions to update the container image.
+  # Terraform should not fight those changes (and accidentally roll back images)
+  # when applying unrelated infra updates.
+  lifecycle {
+    ignore_changes = [container_definitions]
+  }
+
   execution_role_arn = aws_iam_role.task_execution.arn
   task_role_arn      = aws_iam_role.task_role.arn
 
@@ -191,7 +204,7 @@ resource "aws_iam_role_policy" "scheduler_run_task" {
         Action = [
           "ecs:RunTask"
         ]
-        Resource = aws_ecs_task_definition.upload_ingest.arn
+        Resource = local.upload_ingest_task_definition_arn_pattern
       },
       {
         Effect = "Allow"
@@ -209,6 +222,12 @@ resource "aws_iam_role_policy" "scheduler_run_task" {
 
 resource "aws_scheduler_schedule" "upload_ingest_daily" {
   name = "${var.project_name}-upload-ingest-daily-${var.environment}"
+
+  # CI/CD updates the task definition revision that the schedule runs.
+  # Terraform should not roll that back to an older revision.
+  lifecycle {
+    ignore_changes = [target[0].ecs_parameters[0].task_definition_arn]
+  }
 
   flexible_time_window {
     mode = "OFF"

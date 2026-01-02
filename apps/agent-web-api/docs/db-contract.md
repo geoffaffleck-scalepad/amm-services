@@ -45,9 +45,6 @@ Required columns:
 - `tenant_id TEXT NOT NULL`
 - `name TEXT NOT NULL`
 - `description TEXT NULL`
-- `status TEXT NOT NULL` (`active|inactive`)
-
-Soft delete is implemented by setting `status='inactive'`.
 
 ### `users` (`DB_TABLE_USERS`)
 

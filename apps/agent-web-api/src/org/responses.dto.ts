@@ -52,13 +52,9 @@ export class DepartmentDto {
 
   @ApiPropertyOptional({ nullable: true })
   description?: string | null;
-
-  @ApiProperty({ enum: ['active', 'inactive'] })
-  status!: string;
 }
 
 export class DepartmentsListResponseDto extends PaginatedResponseDto {
   @ApiProperty({ type: [DepartmentDto] })
   items!: DepartmentDto[];
 }
-

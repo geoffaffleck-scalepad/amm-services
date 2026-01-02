@@ -7,7 +7,6 @@ import {
   Param,
   Patch,
   Post,
-  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
@@ -42,9 +41,9 @@ export class DepartmentsController {
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
     const sql = `
-      INSERT INTO ${this.org.departmentsTable} (tenant_id, name, description, status)
-      VALUES ($1, $2, $3, 'active')
-      RETURNING id, tenant_id, name, description, status
+      INSERT INTO ${this.org.departmentsTable} (tenant_id, name, description)
+      VALUES ($1, $2, $3)
+      RETURNING id, tenant_id, name, description
     `;
     const res = await this.org
       .getPool()
@@ -57,22 +56,15 @@ export class DepartmentsController {
   async listDepartments(
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
-    @Query('status') status?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const where: string[] = ['tenant_id = $1'];
-    const params: any[] = [tenantId];
-    if (status) {
-      where.push('status = $2');
-      params.push(status);
-    }
     const sql = `
-      SELECT id, tenant_id, name, description, status
+      SELECT id, tenant_id, name, description
       FROM ${this.org.departmentsTable}
-      WHERE ${where.join(' AND ')}
+      WHERE tenant_id = $1
       ORDER BY name ASC, id ASC
     `;
-    const res = await this.org.getPool().query(sql, params);
+    const res = await this.org.getPool().query(sql, [tenantId]);
     return { items: res.rows, next_cursor: null, has_more: false };
   }
 
@@ -104,7 +96,7 @@ export class DepartmentsController {
     if (sets.length === 0) {
       const existing = await this.org.getPool().query(
         `
-          SELECT id, tenant_id, name, description, status
+          SELECT id, tenant_id, name, description
           FROM ${this.org.departmentsTable}
           WHERE tenant_id = $1 AND id = $2
           LIMIT 1
@@ -119,7 +111,7 @@ export class DepartmentsController {
       UPDATE ${this.org.departmentsTable}
       SET ${sets.join(', ')}
       WHERE tenant_id = $${p++} AND id = $${p++}
-      RETURNING id, tenant_id, name, description, status
+      RETURNING id, tenant_id, name, description
     `;
     const res = await this.org.getPool().query(sql, params);
     if (res.rows.length === 0) throw new NotFoundException('Department not found');
@@ -140,10 +132,9 @@ export class DepartmentsController {
       throw new NotFoundException('Department not found');
     }
     const sql = `
-      UPDATE ${this.org.departmentsTable}
-      SET status = 'inactive'
+      DELETE FROM ${this.org.departmentsTable}
       WHERE tenant_id = $1 AND id = $2
-      RETURNING id, tenant_id, name, description, status
+      RETURNING id, tenant_id, name, description
     `;
     const res = await this.org.getPool().query(sql, [tenantId, departmentId]);
     if (res.rows.length === 0) throw new NotFoundException('Department not found');

@@ -297,9 +297,8 @@ All endpoints below require:
 - `POST /v1/tenants/:tenant_id/departments` (**partner_editor+**)
   - body: `{ name, description? }`
 - `GET /v1/tenants/:tenant_id/departments` (in-scope)
-  - query: `status?`
 - `PATCH /v1/tenants/:tenant_id/departments/:department_id` (**partner_editor+**)
-- `DELETE /v1/tenants/:tenant_id/departments/:department_id` (**partner_editor+**, soft delete)
+- `DELETE /v1/tenants/:tenant_id/departments/:department_id` (**partner_editor+**)
 
 ### 3.2 Directory (`directory`)
 

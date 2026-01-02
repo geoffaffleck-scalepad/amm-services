@@ -121,13 +121,13 @@ export class UsersController {
       const currentDepartmentId: number | null = existing.rows[0].department_id ?? null;
       const nextDepartmentId = body.department_id;
 
-      // Block new assignments to inactive departments (allow if unchanged).
+      // Validate department exists (allow if unchanged).
       if (currentDepartmentId !== nextDepartmentId) {
         const dept = await client.query(
           `
             SELECT 1
             FROM ${this.repo.departmentsTable}
-            WHERE tenant_id = $1 AND id = $2 AND status = 'active'
+            WHERE tenant_id = $1 AND id = $2
             LIMIT 1
           `,
           [tenantId, nextDepartmentId],
@@ -232,12 +232,12 @@ export class UsersController {
     try {
       await client.query('BEGIN');
 
-      // Ensure department is active.
+      // Ensure department exists.
       const dept = await client.query(
         `
           SELECT 1
           FROM ${this.repo.departmentsTable}
-          WHERE tenant_id = $1 AND id = $2 AND status = 'active'
+          WHERE tenant_id = $1 AND id = $2
           LIMIT 1
         `,
         [tenantId, body.department_id],

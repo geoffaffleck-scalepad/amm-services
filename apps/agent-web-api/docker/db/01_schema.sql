@@ -36,7 +36,6 @@ CREATE TABLE IF NOT EXISTS departments (
   tenant_id TEXT NOT NULL,
   name TEXT NOT NULL,
   description TEXT NULL,
-  status TEXT NOT NULL CHECK (status IN ('active','inactive')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

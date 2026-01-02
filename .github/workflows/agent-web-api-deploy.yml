@@ -10,6 +10,12 @@ on:
       - "apps/agent-web-api/src/**"
       - "infra/terraform/environments/**/web-api/**"
       - "packages/contracts/**"
+      - "scalepad-agent-services/apps/agent-web-api/Dockerfile"
+      - "scalepad-agent-services/apps/agent-web-api/package.json"
+      - "scalepad-agent-services/apps/agent-web-api/package-lock.json"
+      - "scalepad-agent-services/apps/agent-web-api/src/**"
+      - "scalepad-agent-services/infra/terraform/environments/**/web-api/**"
+      - "scalepad-agent-services/packages/contracts/**"
       - ".github/workflows/agent-web-api-deploy.yml"
   workflow_dispatch:
     inputs:
@@ -64,6 +70,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Resolve monorepo paths
+        id: paths
+        run: |
+          set -euo pipefail
+
+          if [ -d "apps/agent-web-api" ]; then
+            BASE=""
+          elif [ -d "scalepad-agent-services/apps/agent-web-api" ]; then
+            BASE="scalepad-agent-services/"
+          else
+            echo "Could not find agent-web-api directory (expected apps/agent-web-api or scalepad-agent-services/apps/agent-web-api)." >&2
+            echo "Repo root contents:" >&2
+            ls -la
+            exit 1
+          fi
+
+          echo "base=${BASE}" >> "$GITHUB_OUTPUT"
+          echo "agent_web_api_dir=${BASE}apps/agent-web-api" >> "$GITHUB_OUTPUT"
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -106,8 +131,8 @@ jobs:
         uses: docker/build-push-action@v4
         with:
           builder: ${{ steps.buildx.outputs.name }}
-          context: apps/agent-web-api
-          file: apps/agent-web-api/Dockerfile
+          context: ${{ steps.paths.outputs.agent_web_api_dir }}
+          file: ${{ steps.paths.outputs.agent_web_api_dir }}/Dockerfile
           platforms: linux/amd64
           push: false
           tags: |

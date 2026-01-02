@@ -7,6 +7,9 @@ on:
       - "apps/agent-api/Dockerfile.ingest"
       - "apps/agent-api/src/agent_api/ecs/**"
       - "apps/agent-api/requirements.ingest.txt"
+      - "scalepad-agent-services/apps/agent-api/Dockerfile.ingest"
+      - "scalepad-agent-services/apps/agent-api/src/agent_api/ecs/**"
+      - "scalepad-agent-services/apps/agent-api/requirements.ingest.txt"
       - ".github/workflows/agent-api-upload-ingest-deploy.yml"
   workflow_dispatch:
     inputs:
@@ -38,14 +41,48 @@ jobs:
             echo "env_name=${DEFAULT_ENVIRONMENT}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Select AWS role ARN
+        id: aws-role
+        run: |
+          set -euo pipefail
+          if [ -n "${{ secrets.AWS_OIDC_ROLE_ARN }}" ]; then
+            echo "role_arn=${{ secrets.AWS_OIDC_ROLE_ARN }}" >> "$GITHUB_OUTPUT"
+            echo "role_source=AWS_OIDC_ROLE_ARN" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ secrets.AWS_ROLE_TO_ASSUME }}" ]; then
+            echo "role_arn=${{ secrets.AWS_ROLE_TO_ASSUME }}" >> "$GITHUB_OUTPUT"
+            echo "role_source=AWS_ROLE_TO_ASSUME" >> "$GITHUB_OUTPUT"
+          else
+            echo "Missing AWS_OIDC_ROLE_ARN (preferred) or AWS_ROLE_TO_ASSUME secret" >&2
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve monorepo paths
+        id: paths
+        run: |
+          set -euo pipefail
+
+          if [ -d "apps/agent-api" ]; then
+            BASE=""
+          elif [ -d "scalepad-agent-services/apps/agent-api" ]; then
+            BASE="scalepad-agent-services/"
+          else
+            echo "Could not find agent-api directory (expected apps/agent-api or scalepad-agent-services/apps/agent-api)." >&2
+            echo "Repo root contents:" >&2
+            ls -la
+            exit 1
+          fi
+
+          echo "base=${BASE}" >> "$GITHUB_OUTPUT"
+          echo "agent_api_dir=${BASE}apps/agent-api" >> "$GITHUB_OUTPUT"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-region: ${{ env.AWS_REGION }}
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          role-to-assume: ${{ steps.aws-role.outputs.role_arn }}
 
       - name: Login to Amazon ECR
         id: ecr-login
@@ -81,8 +118,8 @@ jobs:
         uses: docker/build-push-action@v4
         with:
           builder: ${{ steps.buildx.outputs.name }}
-          context: apps/agent-api
-          file: apps/agent-api/Dockerfile.ingest
+          context: ${{ steps.paths.outputs.agent_api_dir }}
+          file: ${{ steps.paths.outputs.agent_api_dir }}/Dockerfile.ingest
           platforms: linux/amd64
           push: false
           tags: |
@@ -205,4 +242,3 @@ jobs:
           echo "${UPDATED_SCHEDULE}" > schedule.json
 
           aws scheduler update-schedule --cli-input-json file://schedule.json
-

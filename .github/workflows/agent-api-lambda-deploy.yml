@@ -9,6 +9,11 @@ on:
       - "apps/agent-api/uv.lock"
       - "apps/agent-api/requirements.txt"
       - "apps/agent-api/requirements.lambda.txt"
+      - "scalepad-agent-services/apps/agent-api/src/agent_api/**"
+      - "scalepad-agent-services/apps/agent-api/pyproject.toml"
+      - "scalepad-agent-services/apps/agent-api/uv.lock"
+      - "scalepad-agent-services/apps/agent-api/requirements.txt"
+      - "scalepad-agent-services/apps/agent-api/requirements.lambda.txt"
       - ".github/workflows/agent-api-lambda-deploy.yml"
   workflow_dispatch:
     inputs:
@@ -31,9 +36,6 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    defaults:
-      run:
-        working-directory: apps/agent-api
 
     steps:
       - name: Determine environment
@@ -45,8 +47,42 @@ jobs:
             echo "env_name=${DEFAULT_ENVIRONMENT}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Select AWS role ARN
+        id: aws-role
+        run: |
+          set -euo pipefail
+          if [ -n "${{ secrets.AWS_OIDC_ROLE_ARN }}" ]; then
+            echo "role_arn=${{ secrets.AWS_OIDC_ROLE_ARN }}" >> "$GITHUB_OUTPUT"
+            echo "role_source=AWS_OIDC_ROLE_ARN" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ secrets.AWS_ROLE_TO_ASSUME }}" ]; then
+            echo "role_arn=${{ secrets.AWS_ROLE_TO_ASSUME }}" >> "$GITHUB_OUTPUT"
+            echo "role_source=AWS_ROLE_TO_ASSUME" >> "$GITHUB_OUTPUT"
+          else
+            echo "Missing AWS_OIDC_ROLE_ARN (preferred) or AWS_ROLE_TO_ASSUME secret" >&2
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve monorepo paths
+        id: paths
+        run: |
+          set -euo pipefail
+
+          if [ -d "apps/agent-api" ]; then
+            BASE=""
+          elif [ -d "scalepad-agent-services/apps/agent-api" ]; then
+            BASE="scalepad-agent-services/"
+          else
+            echo "Could not find agent-api directory (expected apps/agent-api or scalepad-agent-services/apps/agent-api)." >&2
+            echo "Repo root contents:" >&2
+            ls -la
+            exit 1
+          fi
+
+          echo "base=${BASE}" >> "$GITHUB_OUTPUT"
+          echo "agent_api_dir=${BASE}apps/agent-api" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -59,19 +95,23 @@ jobs:
           version: "latest"
 
       - name: Sync dependencies with uv (including dev tools)
+        working-directory: ${{ steps.paths.outputs.agent_api_dir }}
         run: uv sync --dev
 
       - name: Lint and type-check
+        working-directory: ${{ steps.paths.outputs.agent_api_dir }}
         run: |
           uv run ruff check src
           uv run ty check
 
       - name: Install dependencies
+        working-directory: ${{ steps.paths.outputs.agent_api_dir }}
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.lambda.txt
 
       - name: Build Lambda artifact
+        working-directory: ${{ steps.paths.outputs.agent_api_dir }}
         run: |
           mkdir -p dist
           rm -rf lambda_build
@@ -84,15 +124,17 @@ jobs:
           zip -r ../dist/agent_api.zip .
 
       - name: Verify Lambda artifact contents
+        working-directory: ${{ steps.paths.outputs.agent_api_dir }}
         run: python scripts/verify_lambda_artifact.py
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-region: ${{ env.AWS_REGION }}
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          role-to-assume: ${{ steps.aws-role.outputs.role_arn }}
 
       - name: Deploy Lambda code
+        working-directory: ${{ steps.paths.outputs.agent_api_dir }}
         env:
           ENV_NAME: ${{ steps.env.outputs.env_name }}
         run: |

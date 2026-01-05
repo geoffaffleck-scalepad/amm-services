@@ -47,6 +47,15 @@ This stack creates an IAM role for GitHub Actions and assumes the standard GitHu
 
 If your account already has this provider (common), no extra setup is needed. If you need to reference a different provider ARN, set `github_oidc_provider_arn`.
 
+To allow multiple GitHub repositories to assume the deploy role, set `github_repos` (list of repo names under `github_owner`).
+
+This role is intended to be the single CI/CD role for this repo’s deploy workflows (ECR push + ECS deploy, Lambda code updates from S3, and EventBridge Scheduler task-definition pinning).
+
+If you also use this role from `scalepad-app` to deploy a static web build to S3/CloudFront, set:
+
+- `deploy_web_s3_bucket_names`
+- `deploy_web_cloudfront_distribution_ids`
+
 ## Cognito
 
 By default this stack provisions a Cognito user pool and app client and wires the API env vars:

@@ -3,7 +3,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { AgentReleasesService } from './agent-releases.service';
 
 describe('AgentReleasesService.downloadLinks', () => {
-  it('returns stable + latest urls and sizes for both platforms', async () => {
+  it('returns stable + latest urls and sizes for windows + both macos architectures', async () => {
     process.env.AGENT_RELEASES_MANIFEST_URL = 'https://cdn.example.com/agent/releases.json';
     delete process.env.AGENT_DOWNLOAD_BASE_URL;
 
@@ -23,11 +23,20 @@ describe('AgentReleasesService.downloadLinks', () => {
           download_url: 'https://cdn.example.com/agent/windows/0.0.1/ScalepadAgent-0.0.1.msi',
         },
         macos: {
-          filename: 'ScalepadAgent-0.0.1.pkg',
-          content_type: 'application/octet-stream',
-          size_bytes: 222,
-          sha256: null,
-          download_url: 'https://cdn.example.com/agent/macos/0.0.1/ScalepadAgent-0.0.1.pkg',
+          arm64: {
+            filename: 'ScalepadAgent-0.0.1.pkg',
+            content_type: 'application/octet-stream',
+            size_bytes: 2222,
+            sha256: null,
+            download_url: 'https://cdn.example.com/agent/macos/arm64/0.0.1/ScalepadAgent-0.0.1.pkg',
+          },
+          x86_64: {
+            filename: 'ScalepadAgent-0.0.1.pkg',
+            content_type: 'application/octet-stream',
+            size_bytes: 3333,
+            sha256: null,
+            download_url: 'https://cdn.example.com/agent/macos/x86_64/0.0.1/ScalepadAgent-0.0.1.pkg',
+          },
         },
       },
     } as any);
@@ -39,16 +48,23 @@ describe('AgentReleasesService.downloadLinks', () => {
         version: '0.0.1',
         windows: 'https://cdn.example.com/agent/windows/0.0.1/ScalepadAgent-0.0.1.msi',
         windows_size_bytes: 111,
-        macos: 'https://cdn.example.com/agent/macos/0.0.1/ScalepadAgent-0.0.1.pkg',
-        macos_size_bytes: 222,
+        macos: {
+          arm64: 'https://cdn.example.com/agent/macos/arm64/0.0.1/ScalepadAgent-0.0.1.pkg',
+          arm64_size_bytes: 2222,
+          x86_64: 'https://cdn.example.com/agent/macos/x86_64/0.0.1/ScalepadAgent-0.0.1.pkg',
+          x86_64_size_bytes: 3333,
+        },
       },
       latest: {
         windows: 'https://cdn.example.com/agent/windows/latest/ScalepadAgent.msi',
         windows_size_bytes: 111,
-        macos: 'https://cdn.example.com/agent/macos/latest/ScalepadAgent.pkg',
-        macos_size_bytes: 222,
+        macos: {
+          arm64: 'https://cdn.example.com/agent/macos/arm64/latest/ScalepadAgent.pkg',
+          arm64_size_bytes: 2222,
+          x86_64: 'https://cdn.example.com/agent/macos/x86_64/latest/ScalepadAgent.pkg',
+          x86_64_size_bytes: 3333,
+        },
       },
     });
   });
 });
-

@@ -30,8 +30,14 @@ variable "github_owner" {
 
 variable "github_repo" {
   type        = string
-  description = "GitHub repo name for GitHub Actions OIDC."
+  description = "GitHub repo name for GitHub Actions OIDC (deprecated; prefer github_repos)."
   default     = "scalepad-agent-services"
+}
+
+variable "github_repos" {
+  type        = list(string)
+  description = "GitHub repo names allowed to assume the GitHub Actions deploy role via OIDC. If empty, defaults to [github_repo]."
+  default     = ["scalepad-agent-services", "scalepad-app", "scalepad-agent"]
 }
 
 variable "github_branch" {
@@ -46,10 +52,40 @@ variable "github_branches" {
   default     = ["main", "staging", "dev"]
 }
 
+variable "github_repo_branches" {
+  type        = map(list(string))
+  description = "Optional per-repo branch allowlist for OIDC `sub` claims. Keys are repo names under github_owner. Values are branch patterns (StringLike)."
+  default     = {}
+}
+
 variable "github_oidc_provider_arn" {
   type        = string
   description = "Optional existing GitHub Actions OIDC provider ARN. If empty, this module will assume the standard ARN exists in the account."
   default     = ""
+}
+
+variable "create_github_oidc_provider" {
+  type        = bool
+  description = "Whether to create the GitHub Actions OIDC provider in this AWS account (set true only if it does not already exist)."
+  default     = true
+}
+
+variable "deploy_web_s3_bucket_names" {
+  type        = list(string)
+  description = "S3 bucket names that CI is allowed to deploy static web assets to (used by scalepad-app)."
+  default     = []
+}
+
+variable "deploy_web_cloudfront_distribution_ids" {
+  type        = list(string)
+  description = "CloudFront distribution IDs that CI is allowed to invalidate (used by scalepad-app)."
+  default     = []
+}
+
+variable "agent_downloads_s3_bucket_names" {
+  type        = list(string)
+  description = "S3 bucket names that CI is allowed to upload agent installers/artifacts to under the `agent/` prefix."
+  default     = []
 }
 
 variable "github_actions_role_name" {

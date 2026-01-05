@@ -17,12 +17,20 @@ export class AgentPlatformArtifactDto {
   download_url!: string;
 }
 
+export class AgentMacosPlatformsDto {
+  @ApiPropertyOptional({ type: AgentPlatformArtifactDto, nullable: true })
+  arm64!: AgentPlatformArtifactDto | null;
+
+  @ApiPropertyOptional({ type: AgentPlatformArtifactDto, nullable: true })
+  x86_64!: AgentPlatformArtifactDto | null;
+}
+
 export class AgentPlatformsDto {
   @ApiPropertyOptional({ type: AgentPlatformArtifactDto, nullable: true })
   windows!: AgentPlatformArtifactDto | null;
 
-  @ApiPropertyOptional({ type: AgentPlatformArtifactDto, nullable: true })
-  macos!: AgentPlatformArtifactDto | null;
+  @ApiProperty({ type: AgentMacosPlatformsDto })
+  macos!: AgentMacosPlatformsDto;
 }
 
 export class AgentReleaseDto {
@@ -70,11 +78,20 @@ export class AgentDownloadLinksStableDto {
   @ApiPropertyOptional({ nullable: true, example: 462848 })
   windows_size_bytes!: number | null;
 
-  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.example.com/agent/macos/0.0.1/ScalepadAgent-0.0.1.pkg' })
-  macos!: string | null;
-
-  @ApiPropertyOptional({ nullable: true, example: 8065307 })
-  macos_size_bytes!: number | null;
+  @ApiProperty({
+    example: {
+      arm64: 'https://cdn.example.com/agent/macos/arm64/0.0.1/ScalepadAgent-0.0.1.pkg',
+      arm64_size_bytes: 8065307,
+      x86_64: 'https://cdn.example.com/agent/macos/x86_64/0.0.1/ScalepadAgent-0.0.1.pkg',
+      x86_64_size_bytes: 8065307,
+    },
+  })
+  macos!: {
+    arm64: string | null;
+    arm64_size_bytes: number | null;
+    x86_64: string | null;
+    x86_64_size_bytes: number | null;
+  };
 }
 
 export class AgentDownloadLinksLatestDto {
@@ -84,11 +101,20 @@ export class AgentDownloadLinksLatestDto {
   @ApiPropertyOptional({ nullable: true, example: 462848 })
   windows_size_bytes!: number | null;
 
-  @ApiProperty({ example: 'https://cdn.example.com/agent/macos/latest/ScalepadAgent.pkg' })
-  macos!: string;
-
-  @ApiPropertyOptional({ nullable: true, example: 8065307 })
-  macos_size_bytes!: number | null;
+  @ApiProperty({
+    example: {
+      arm64: 'https://cdn.example.com/agent/macos/arm64/latest/ScalepadAgent.pkg',
+      arm64_size_bytes: 8065307,
+      x86_64: 'https://cdn.example.com/agent/macos/x86_64/latest/ScalepadAgent.pkg',
+      x86_64_size_bytes: 8065307,
+    },
+  })
+  macos!: {
+    arm64: string;
+    arm64_size_bytes: number | null;
+    x86_64: string;
+    x86_64_size_bytes: number | null;
+  };
 }
 
 export class AgentDownloadLinksResponseDto {

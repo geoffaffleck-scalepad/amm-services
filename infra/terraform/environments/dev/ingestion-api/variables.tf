@@ -34,24 +34,6 @@ variable "environment" {
   default     = "dev"
 }
 
-variable "github_owner" {
-  description = "GitHub organization/user that owns this repository (for CI OIDC trust)"
-  type        = string
-  default     = "Caspira"
-}
-
-variable "github_repo" {
-  description = "GitHub repository name (without owner) for CI OIDC trust"
-  type        = string
-  default     = "scalepad-agent-services"
-}
-
-variable "github_oidc_subjects" {
-  description = "List of GitHub OIDC `sub` claim patterns allowed to assume the CI role (e.g. `repo:OWNER/REPO:*` or `repo:OWNER/REPO:ref:refs/heads/main`). If empty, defaults to a single entry derived from github_owner/github_repo."
-  type        = list(string)
-  default     = []
-}
-
 # Cognito / API Gateway JWT authorizer (enrollment tokens routes).
 #
 # The stateless agent API module uses an HTTP API JWT authorizer when both

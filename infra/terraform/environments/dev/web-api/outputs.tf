@@ -13,7 +13,7 @@ output "alb_dns_name" {
 
 output "github_actions_role_arn" {
   value       = module.stateless.github_actions_role_arn
-  description = "Set this value as the GitHub secret AWS_ROLE_TO_ASSUME."
+  description = "Set this value as the GitHub secret AWS_OIDC_ROLE_ARN (preferred) or AWS_ROLE_TO_ASSUME."
 }
 
 output "certificate_arn" {

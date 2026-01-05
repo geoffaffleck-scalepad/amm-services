@@ -19,12 +19,22 @@ describe('agent downloads manifest schema', () => {
               'https://d3udub881p1r5.cloudfront.net/agent/windows/0.0.1/ScalepadAgent-0.0.1.msi',
           },
           macos: {
-            filename: 'ScalepadAgent-0.0.1.pkg',
-            size_bytes: 8065307,
-            sha256: '9066889725c72fe2a4876db86fdce772b57468c7489ec90ae58e841c8ebaad4d',
-            key: 'agent/macos/0.0.1/ScalepadAgent-0.0.1.pkg',
-            download_url:
-              'https://d3udub881p1r5.cloudfront.net/agent/macos/0.0.1/ScalepadAgent-0.0.1.pkg',
+            arm64: {
+              filename: 'ScalepadAgent-0.0.1.pkg',
+              size_bytes: 8065307,
+              sha256: '9066889725c72fe2a4876db86fdce772b57468c7489ec90ae58e841c8ebaad4d',
+              key: 'agent/macos/arm64/0.0.1/ScalepadAgent-0.0.1.pkg',
+              download_url:
+                'https://d3udub881p1r5.cloudfront.net/agent/macos/arm64/0.0.1/ScalepadAgent-0.0.1.pkg',
+            },
+            x86_64: {
+              filename: 'ScalepadAgent-0.0.1.pkg',
+              size_bytes: 8065307,
+              sha256: '9066889725c72fe2a4876db86fdce772b57468c7489ec90ae58e841c8ebaad4d',
+              key: 'agent/macos/x86_64/0.0.1/ScalepadAgent-0.0.1.pkg',
+              download_url:
+                'https://d3udub881p1r5.cloudfront.net/agent/macos/x86_64/0.0.1/ScalepadAgent-0.0.1.pkg',
+            },
           },
         },
       },

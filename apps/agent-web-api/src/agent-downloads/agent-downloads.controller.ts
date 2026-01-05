@@ -18,7 +18,7 @@ export class AgentDownloadsController {
   @Get('releases/latest')
   @ApiOkResponse({ type: AgentReleaseDto })
   async latest(@Query() query: AgentReleaseQueryDto) {
-    return this.releases.getLatest({ channel: query.channel, platform: query.platform });
+    return this.releases.getLatest({ channel: query.channel, platform: query.platform, arch: query.arch });
   }
 
   @Get('downloads/links')
@@ -30,7 +30,7 @@ export class AgentDownloadsController {
   @Get('releases/:version')
   @ApiOkResponse({ type: AgentReleaseDto })
   async byVersion(@Param('version') version: string, @Query() query: AgentReleaseQueryDto) {
-    return this.releases.getByVersion({ version, channel: query.channel, platform: query.platform });
+    return this.releases.getByVersion({ version, channel: query.channel, platform: query.platform, arch: query.arch });
   }
 
   @Get('releases')
@@ -42,7 +42,7 @@ export class AgentDownloadsController {
   ) {
     const limitCandidate = limitRaw ? Number(limitRaw) : undefined;
     const limit = typeof limitCandidate === 'number' && Number.isFinite(limitCandidate) ? limitCandidate : undefined;
-    return this.releases.list({ channel: query.channel, platform: query.platform, limit, cursor });
+    return this.releases.list({ channel: query.channel, platform: query.platform, arch: query.arch, limit, cursor });
   }
 
   @Get('downloads/latest')
@@ -50,6 +50,7 @@ export class AgentDownloadsController {
     const url = await this.releases.redirectUrl({
       version: 'latest',
       platform: query.platform,
+      arch: query.arch,
       channel: query.channel,
     });
     res.redirect(302, url);
@@ -64,6 +65,7 @@ export class AgentDownloadsController {
     const url = await this.releases.redirectUrl({
       version,
       platform: query.platform,
+      arch: query.arch,
       channel: query.channel,
     });
     res.redirect(302, url);

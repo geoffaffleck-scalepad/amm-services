@@ -7,17 +7,81 @@ import {
 
 import { EnvService } from '../env/env.service';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
-import type { AgentChannel, AgentPlatform } from './dto';
-import { manifestSchema, type AgentManifest, type AgentRelease } from './schema';
+import type { AgentChannel, AgentMacosArch, AgentPlatform } from './dto';
+import { manifestSchema, type AgentArtifact, type AgentManifest } from './schema';
 
 type CacheEntry = {
   fetchedAtMs: number;
   expiresAtMs: number;
   manifest: {
-    releases: AgentRelease[];
+    releases: CanonicalRelease[];
     latestVersion?: string;
   };
 };
+
+type CanonicalDownloadTarget = 'windows' | 'macos_arm64' | 'macos_x86_64';
+
+type CanonicalPlatforms = {
+  windows?: AgentArtifact;
+  macos?: {
+    arm64?: AgentArtifact;
+    x86_64?: AgentArtifact;
+  };
+};
+
+type CanonicalRelease = {
+  channel: 'stable';
+  version: string;
+  published_at?: string;
+  notes_url?: string;
+  platforms: CanonicalPlatforms;
+};
+
+type NormalizedPlatformFilter =
+  | { os: 'windows' }
+  | { os: 'macos'; arch?: AgentMacosArch }
+  | null;
+
+function normalizePlatformFilter(input?: {
+  platform?: AgentPlatform;
+  arch?: AgentMacosArch;
+}): NormalizedPlatformFilter {
+  const platform = input?.platform;
+  const arch = input?.arch;
+
+  if (!platform) {
+    if (!arch) return null;
+    return { os: 'macos', arch };
+  }
+
+  if (platform === 'windows') return { os: 'windows' };
+
+  if (platform === 'macos') return { os: 'macos', arch };
+
+  if (platform === 'macos_arm64' || platform === 'macos-arm64') {
+    if (arch && arch !== 'arm64') {
+      throw new BadRequestException('Conflicting macOS architecture');
+    }
+    return { os: 'macos', arch: 'arm64' };
+  }
+
+  if (platform === 'macos_x86_64' || platform === 'macos-x86_64') {
+    if (arch && arch !== 'x86_64') {
+      throw new BadRequestException('Conflicting macOS architecture');
+    }
+    return { os: 'macos', arch: 'x86_64' };
+  }
+
+  return null;
+}
+
+function normalizeDownloadTarget(platform: AgentPlatform, arch?: AgentMacosArch): CanonicalDownloadTarget {
+  if (platform === 'windows') return 'windows';
+  if (platform === 'macos_arm64' || platform === 'macos-arm64') return 'macos_arm64';
+  if (platform === 'macos_x86_64' || platform === 'macos-x86_64') return 'macos_x86_64';
+  // platform === 'macos'
+  return arch === 'x86_64' ? 'macos_x86_64' : 'macos_arm64';
+}
 
 function isAbsoluteUrl(u: string): boolean {
   try {
@@ -61,14 +125,15 @@ export class AgentReleasesService {
 
   constructor(private readonly env: EnvService) {}
 
-  private latestArtifactPath(platform: AgentPlatform): string {
+  private latestArtifactPath(platform: CanonicalDownloadTarget): string {
     // Stable well-known paths for "latest" installers.
     // These are used by the `/v1/agent/downloads/latest` endpoint.
     if (platform === 'windows') return 'agent/windows/latest/ScalepadAgent.msi';
-    return 'agent/macos/latest/ScalepadAgent.pkg';
+    if (platform === 'macos_arm64') return 'agent/macos/arm64/latest/ScalepadAgent.pkg';
+    return 'agent/macos/x86_64/latest/ScalepadAgent.pkg';
   }
 
-  private latestArtifactUrl(platform: AgentPlatform): string {
+  private latestArtifactUrl(platform: CanonicalDownloadTarget): string {
     const base = this.downloadBaseUrl();
     if (base) {
       const normalized = base.endsWith('/') ? base : `${base}/`;
@@ -130,6 +195,44 @@ export class AgentReleasesService {
     return new URL(key.replace(/^\//, ''), base.endsWith('/') ? base : `${base}/`).toString();
   }
 
+  private normalizePlatforms(platforms: unknown): CanonicalPlatforms {
+    if (!platforms || typeof platforms !== 'object') return {};
+    const p: any = platforms as any;
+
+    const windows = p.windows as AgentArtifact | undefined;
+
+    const macosVal = p.macos;
+    const macosLooksNested =
+      !!macosVal &&
+      typeof macosVal === 'object' &&
+      // nested shape: { macos: { arm64: {...}, x86_64: {...} } }
+      ('arm64' in (macosVal as any) || 'x86_64' in (macosVal as any));
+
+    if (macosLooksNested) {
+      const macosObj: any = macosVal;
+      const macos = {
+        arm64: macosObj.arm64 as AgentArtifact | undefined,
+        x86_64: macosObj.x86_64 as AgentArtifact | undefined,
+      };
+      return { windows, macos: macos.arm64 || macos.x86_64 ? macos : undefined };
+    }
+
+    // Legacy flat platforms object. `macos` is a single artifact, `macos_*` are split.
+    const macosSingle = macosVal as AgentArtifact | undefined;
+    // eslint-disable-next-line @typescript-eslint/dot-notation
+    const macosArm = (p.macos_arm64 as AgentArtifact | undefined) ?? (p['macos-arm64'] as AgentArtifact | undefined);
+    // eslint-disable-next-line @typescript-eslint/dot-notation
+    const macosX86 =
+      (p.macos_x86_64 as AgentArtifact | undefined) ?? (p['macos-x86_64'] as AgentArtifact | undefined);
+
+    const macos =
+      macosArm || macosX86 || macosSingle
+        ? { arm64: macosArm ?? macosSingle, x86_64: macosX86 ?? macosSingle }
+        : undefined;
+
+    return { windows, macos };
+  }
+
   private parseManifest(raw: unknown): CacheEntry['manifest'] {
     const parsed = manifestSchema.safeParse(raw);
     if (!parsed.success) {
@@ -140,9 +243,17 @@ export class AgentReleasesService {
     }
     const data: AgentManifest = parsed.data;
     const stable = data.stable;
+    const normalized = normalizeVersion(stable.version);
+    const canonicalStable: CanonicalRelease = {
+      channel: 'stable',
+      version: normalized,
+      published_at: stable.published_at,
+      notes_url: stable.notes_url,
+      platforms: this.normalizePlatforms((stable as any).platforms),
+    };
     return {
-      releases: [{ ...stable, version: normalizeVersion(stable.version) }],
-      latestVersion: normalizeVersion(stable.version),
+      releases: [canonicalStable],
+      latestVersion: normalized,
     };
   }
 
@@ -201,9 +312,8 @@ export class AgentReleasesService {
     throw new BadRequestException('Unsupported channel');
   }
 
-  private toDto(release: AgentRelease, platform?: AgentPlatform) {
-    const resolved = (p: AgentPlatform) => {
-      const a = release.platforms[p];
+  private toDto(release: CanonicalRelease, filter?: NormalizedPlatformFilter) {
+    const resolved = (a?: AgentArtifact) => {
       if (!a) return null;
       return {
         filename: a.filename,
@@ -214,27 +324,55 @@ export class AgentReleasesService {
       };
     };
 
-    if (platform && !release.platforms[platform]) {
-      throw new NotFoundException('Release not found');
+    const windows = resolved(release.platforms.windows);
+    const macosArm64 = resolved(release.platforms.macos?.arm64);
+    const macosX86 = resolved(release.platforms.macos?.x86_64);
+
+    if (filter?.os === 'windows') {
+      if (!windows) throw new NotFoundException('Release not found');
+      return {
+        channel: 'stable' as const,
+        version: release.version,
+        published_at: release.published_at ?? null,
+        notes_url: release.notes_url ?? null,
+        platforms: {
+          windows,
+          macos: { arm64: null, x86_64: null },
+        },
+      };
     }
 
-    const platforms =
-      platform === 'windows'
-        ? { windows: resolved('windows'), macos: null }
-        : platform === 'macos'
-          ? { windows: null, macos: resolved('macos') }
-          : { windows: resolved('windows'), macos: resolved('macos') };
+    if (filter?.os === 'macos') {
+      const arm64 = filter.arch === 'x86_64' ? null : macosArm64;
+      const x86_64 = filter.arch === 'arm64' ? null : macosX86;
+      if (filter.arch === 'arm64' && !arm64) throw new NotFoundException('Release not found');
+      if (filter.arch === 'x86_64' && !x86_64) throw new NotFoundException('Release not found');
+      if (!filter.arch && !arm64 && !x86_64) throw new NotFoundException('Release not found');
+      return {
+        channel: 'stable' as const,
+        version: release.version,
+        published_at: release.published_at ?? null,
+        notes_url: release.notes_url ?? null,
+        platforms: {
+          windows: null,
+          macos: { arm64, x86_64 },
+        },
+      };
+    }
 
     return {
       channel: 'stable' as const,
       version: release.version,
       published_at: release.published_at ?? null,
       notes_url: release.notes_url ?? null,
-      platforms,
+      platforms: {
+        windows,
+        macos: { arm64: macosArm64, x86_64: macosX86 },
+      },
     };
   }
 
-  async getLatest(opts: { channel?: AgentChannel; platform?: AgentPlatform }) {
+  async getLatest(opts: { channel?: AgentChannel; platform?: AgentPlatform; arch?: AgentMacosArch }) {
     this.assertChannel(opts.channel);
     const { releases, latestVersion } = await this.getManifestCached();
     if (!releases || releases.length === 0) throw new NotFoundException('Release not found');
@@ -249,26 +387,38 @@ export class AgentReleasesService {
       [...releases].sort((a, b) => compareVersionsDesc(a.version, b.version))[0];
 
     if (!latest) throw new NotFoundException('Release not found');
-    return this.toDto(latest, opts.platform);
+    const filter = normalizePlatformFilter({ platform: opts.platform, arch: opts.arch });
+    return this.toDto(latest, filter);
   }
 
-  async getByVersion(opts: { version: string; channel?: AgentChannel; platform?: AgentPlatform }) {
+  async getByVersion(opts: { version: string; channel?: AgentChannel; platform?: AgentPlatform; arch?: AgentMacosArch }) {
     this.assertChannel(opts.channel);
     const v = normalizeVersion(opts.version);
     const { releases } = await this.getManifestCached();
     const r = releases.find((x) => x.version === v);
     if (!r) throw new NotFoundException('Release not found');
-    return this.toDto(r, opts.platform);
+    const filter = normalizePlatformFilter({ platform: opts.platform, arch: opts.arch });
+    return this.toDto(r, filter);
   }
 
-  async redirectUrl(opts: { version: 'latest' | string; platform: AgentPlatform; channel?: AgentChannel }) {
+  async redirectUrl(opts: { version: 'latest' | string; platform: AgentPlatform; arch?: AgentMacosArch; channel?: AgentChannel }) {
     this.assertChannel(opts.channel);
-    if (opts.version === 'latest') return this.latestArtifactUrl(opts.platform);
+    const target = normalizeDownloadTarget(opts.platform, opts.arch);
+    if (opts.version === 'latest') return this.latestArtifactUrl(target);
 
-    const release = await this.getByVersion({ version: opts.version, channel: opts.channel, platform: undefined });
+    const release = await this.getByVersion({
+      version: opts.version,
+      channel: opts.channel,
+      platform: undefined,
+      arch: undefined,
+    });
 
     const artifact =
-      opts.platform === 'windows' ? release.platforms.windows : release.platforms.macos;
+      target === 'windows'
+        ? release.platforms.windows
+        : target === 'macos_arm64'
+          ? release.platforms.macos.arm64
+          : release.platforms.macos.x86_64;
     if (!artifact) throw new NotFoundException('Release not found');
     return artifact.download_url;
   }
@@ -282,27 +432,42 @@ export class AgentReleasesService {
         version: stable.version,
         windows: stable.platforms.windows?.download_url ?? null,
         windows_size_bytes: stable.platforms.windows?.size_bytes ?? null,
-        macos: stable.platforms.macos?.download_url ?? null,
-        macos_size_bytes: stable.platforms.macos?.size_bytes ?? null,
+        macos: {
+          arm64: stable.platforms.macos.arm64?.download_url ?? null,
+          arm64_size_bytes: stable.platforms.macos.arm64?.size_bytes ?? null,
+          x86_64: stable.platforms.macos.x86_64?.download_url ?? null,
+          x86_64_size_bytes: stable.platforms.macos.x86_64?.size_bytes ?? null,
+        },
       },
       latest: {
         windows: this.latestArtifactUrl('windows'),
         windows_size_bytes: stable.platforms.windows?.size_bytes ?? null,
-        macos: this.latestArtifactUrl('macos'),
-        macos_size_bytes: stable.platforms.macos?.size_bytes ?? null,
+        macos: {
+          arm64: this.latestArtifactUrl('macos_arm64'),
+          arm64_size_bytes: stable.platforms.macos.arm64?.size_bytes ?? null,
+          x86_64: this.latestArtifactUrl('macos_x86_64'),
+          x86_64_size_bytes: stable.platforms.macos.x86_64?.size_bytes ?? null,
+        },
       },
     };
   }
 
-  async list(opts: { channel?: AgentChannel; platform?: AgentPlatform; limit?: number; cursor?: string }) {
+  async list(opts: { channel?: AgentChannel; platform?: AgentPlatform; arch?: AgentMacosArch; limit?: number; cursor?: string }) {
     this.assertChannel(opts.channel);
     const { releases } = await this.getManifestCached();
     const sorted = [...releases].sort((a, b) => compareVersionsDesc(a.version, b.version));
 
+    const filter = normalizePlatformFilter({ platform: opts.platform, arch: opts.arch });
     const filtered =
-      opts.platform
-        ? sorted.filter((r) => !!r.platforms[opts.platform!])
-        : sorted;
+      filter?.os === 'windows'
+        ? sorted.filter((r) => !!r.platforms.windows)
+        : filter?.os === 'macos'
+          ? filter.arch === 'arm64'
+            ? sorted.filter((r) => !!r.platforms.macos?.arm64)
+            : filter.arch === 'x86_64'
+              ? sorted.filter((r) => !!r.platforms.macos?.x86_64)
+              : sorted.filter((r) => !!r.platforms.macos?.arm64 || !!r.platforms.macos?.x86_64)
+          : sorted;
 
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
     const c = decodeCursor(opts.cursor);
@@ -312,7 +477,7 @@ export class AgentReleasesService {
     const nextCursor = hasMore ? encodeCursor({ sort_key: null, id: offset + limit }) : null;
 
     return {
-      items: page.map((r) => this.toDto(r, opts.platform)),
+      items: page.map((r) => this.toDto(r, filter)),
       next_cursor: nextCursor,
       has_more: hasMore,
     };

@@ -151,7 +151,7 @@ curl -sS -H "$AUTH" "${API_BASE}/v1/tenants/${TENANT_ID}/devices?limit=50"
 
 ```bash
 curl -sS -H "$AUTH" "${API_BASE}/v1/agent/releases/latest?channel=stable" | jq
-curl -sS -H "$AUTH" "${API_BASE}/v1/agent/releases/latest?platform=macos" | jq
+curl -sS -H "$AUTH" "${API_BASE}/v1/agent/releases/latest?platform=macos&arch=arm64" | jq
 ```
 
 Redirect endpoints are intended for use as normal link hrefs, but you can test with curl:
@@ -426,22 +426,22 @@ These endpoints are used by the webapp to show “Download Agent” buttons. The
 Source of truth: `agent/releases.json` from the configured CDN URL (`AGENT_RELEASES_MANIFEST_URL`).
 
 - `GET /v1/agent/releases/latest`
-  - query: `platform?=windows|macos`, `channel?=stable`
+  - query: `platform?=windows|macos`, `arch?=arm64|x86_64` (macOS only), `channel?=stable`
   - returns release metadata (download URLs, sha256, etc.)
 - `GET /v1/agent/releases/:version`
-  - query: `platform?=windows|macos`, `channel?=stable`
+  - query: `platform?=windows|macos`, `arch?=arm64|x86_64` (macOS only), `channel?=stable`
   - `version` is like `1.8.3` (no leading `v`)
 - `GET /v1/agent/releases`
-  - query: `platform?=windows|macos`, `channel?=stable`, `limit?`, `cursor?`
+  - query: `platform?=windows|macos`, `arch?=arm64|x86_64` (macOS only), `channel?=stable`, `limit?`, `cursor?`
   - returns a paginated list (newest versions first)
 - `GET /v1/agent/downloads/latest`
-  - query: `platform=windows|macos` (required), `channel?=stable`
+  - query: `platform=windows|macos` (required), `arch?=arm64|x86_64` (required for macOS; defaults to `arm64`), `channel?=stable`
   - returns `302` redirect to the installer URL (future: signed URL)
 - `GET /v1/agent/downloads/links`
   - query: `channel?=stable`
-  - returns stable + latest download URLs for both platforms
+  - returns stable + latest download URLs for Windows + both macOS architectures
 - `GET /v1/agent/downloads/:version`
-  - query: `platform=windows|macos` (required), `channel?=stable`
+  - query: `platform=windows|macos` (required), `arch?=arm64|x86_64` (required for macOS; defaults to `arm64`), `channel?=stable`
   - returns `302` redirect
 
 ## 4) UI implementation notes (recommended)

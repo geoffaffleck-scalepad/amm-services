@@ -32,13 +32,19 @@ module "stateless" {
   aws_account_id      = var.aws_account_id
   aws_assume_role_arn = var.aws_assume_role_arn
 
-  github_owner             = var.github_owner
-  github_repo              = var.github_repo
-  github_branch            = var.github_branch
-  github_branches          = var.github_branches
-  github_oidc_provider_arn = var.github_oidc_provider_arn
-  github_actions_role_name = var.github_actions_role_name
-  ecr_repository_name      = var.ecr_repository_name
+  github_owner                           = var.github_owner
+  github_repo                            = var.github_repo
+  github_repos                           = var.github_repos
+  github_branch                          = var.github_branch
+  github_branches                        = var.github_branches
+  github_repo_branches                   = var.github_repo_branches
+  github_oidc_provider_arn               = var.github_oidc_provider_arn
+  create_github_oidc_provider            = var.create_github_oidc_provider
+  github_actions_role_name               = var.github_actions_role_name
+  ecr_repository_name                    = var.ecr_repository_name
+  deploy_web_s3_bucket_names             = var.deploy_web_s3_bucket_names
+  deploy_web_cloudfront_distribution_ids = var.deploy_web_cloudfront_distribution_ids
+  agent_downloads_s3_bucket_names        = var.agent_downloads_s3_bucket_names
 
   name_prefix           = var.name_prefix
   vpc_id                = var.vpc_id

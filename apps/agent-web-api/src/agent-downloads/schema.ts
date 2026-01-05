@@ -1,6 +1,16 @@
 import { z } from 'zod';
 
-const platformSchema = z.enum(['windows', 'macos']);
+const legacyPlatformSchema = z.enum([
+  'windows',
+  // Legacy single Mac artifact (universal or arm64-only, depending on publisher)
+  'macos',
+  // Legacy: separate Mac artifacts per architecture, but flat keys
+  'macos_arm64',
+  'macos_x86_64',
+  // Accepted aliases (hyphenated)
+  'macos-arm64',
+  'macos-x86_64',
+]);
 const channelSchema = z.literal('stable');
 
 const artifactSchema = z
@@ -22,12 +32,28 @@ const artifactSchema = z
     }
   });
 
+const macosPlatformsSchema = z
+  .object({
+    arm64: artifactSchema.optional(),
+    x86_64: artifactSchema.optional(),
+  })
+  .passthrough();
+
+const platformsSchema = z
+  .object({
+    windows: artifactSchema.optional(),
+    macos: macosPlatformsSchema.optional(),
+  })
+  .passthrough();
+
+const legacyPlatformsSchema = z.record(legacyPlatformSchema, artifactSchema);
+
 const releaseSchema = z.object({
   channel: channelSchema.default('stable'),
   version: z.string().min(1),
   published_at: z.string().min(1).optional(),
   notes_url: z.string().min(1).optional(),
-  platforms: z.record(platformSchema, artifactSchema),
+  platforms: z.union([platformsSchema, legacyPlatformsSchema]),
 });
 
 // Current contract: channel-keyed manifest (stable only)

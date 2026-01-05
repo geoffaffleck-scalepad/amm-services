@@ -55,11 +55,28 @@ container_port = 3000
 container_image_tag = "main"
 
 # CI/CD defaults
-ecr_repository_name      = "scalepad-agent-api-upload-ingest"
-github_owner             = "Caspira"
-github_repo              = "scalepad-agent-services"
-github_branches          = ["main", "staging", "dev"]
-github_actions_role_name = "scalepad-agent-github-actions-deploy"
+ecr_repository_name = "scalepad-agent-api-upload-ingest"
+github_owner        = "Caspira"
+github_repo         = "scalepad-agent-services"
+github_repos        = ["scalepad-agent-services", "scalepad-app", "scalepad-agent"]
+github_branches     = ["main", "staging", "dev"]
+github_repo_branches = {
+  scalepad-app   = ["*"]
+  scalepad-agent = ["*"]
+}
+create_github_oidc_provider = true
+github_actions_role_name    = "scalepad-agent-github-actions-deploy"
+
+# Static web deploy (scalepad-app)
+#
+# These values grant the consolidated CI role permission to deploy to your
+# scalepad-app S3 bucket and invalidate its CloudFront distribution.
+
+deploy_web_s3_bucket_names             = ["scalepad-app-prod-4353f4cb"]
+deploy_web_cloudfront_distribution_ids = ["EK4R6TL8C3NMA"]
+
+# Agent downloads publishing (scalepad-agent)
+agent_downloads_s3_bucket_names = ["scalepad-agent-downloads"]
 
 # Agent downloads (manifest-backed)
 agent_releases_manifest_url = "https://d3udub881p1r5.cloudfront.net/agent/releases.json"

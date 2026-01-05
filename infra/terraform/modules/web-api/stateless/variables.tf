@@ -27,8 +27,20 @@ variable "github_owner" {
 
 variable "github_repo" {
   type        = string
-  description = "GitHub repo name for GitHub Actions OIDC."
-  default     = "scalepad-agent-web-api"
+  description = "GitHub repo name for GitHub Actions OIDC (deprecated; prefer github_repos)."
+  default     = "scalepad-agent-services"
+}
+
+variable "github_repos" {
+  type        = list(string)
+  description = "GitHub repo names allowed to assume the GitHub Actions deploy role via OIDC. If empty, defaults to [github_repo]."
+  default     = []
+}
+
+variable "github_repo_branches" {
+  type        = map(list(string))
+  description = "Optional per-repo branch allowlist for OIDC `sub` claims. Keys are repo names under github_owner. Values are branch patterns (StringLike), e.g. { my-repo = [\"main\", \"release/*\"] }. If a repo is not present (or its list is empty), github_branches is used."
+  default     = {}
 }
 
 variable "github_branch" {
@@ -49,10 +61,34 @@ variable "github_oidc_provider_arn" {
   default     = ""
 }
 
+variable "create_github_oidc_provider" {
+  type        = bool
+  description = "Whether to create the GitHub Actions OIDC provider (iam::oidc-provider/token.actions.githubusercontent.com) in this AWS account. Set true only if it does not already exist."
+  default     = false
+}
+
 variable "github_actions_role_name" {
   type        = string
   description = "IAM role name assumed by GitHub Actions via OIDC."
   default     = "scalepad-agent-github-actions-deploy"
+}
+
+variable "deploy_web_s3_bucket_names" {
+  type        = list(string)
+  description = "S3 bucket names that CI is allowed to deploy static web assets to (used by scalepad-app). If empty, no S3 deploy permissions are granted."
+  default     = []
+}
+
+variable "deploy_web_cloudfront_distribution_ids" {
+  type        = list(string)
+  description = "CloudFront distribution IDs that CI is allowed to invalidate (used by scalepad-app). If empty, no CloudFront permissions are granted."
+  default     = []
+}
+
+variable "agent_downloads_s3_bucket_names" {
+  type        = list(string)
+  description = "S3 bucket names that CI is allowed to upload agent installers/artifacts to under the `agent/` prefix (e.g. scalepad-agent-downloads). If empty, no agent-download upload permissions are granted."
+  default     = []
 }
 
 variable "ecr_repository_name" {
@@ -240,4 +276,3 @@ variable "agent_download_base_url" {
   description = "Optional base URL override for agent binary downloads."
   default     = ""
 }
-

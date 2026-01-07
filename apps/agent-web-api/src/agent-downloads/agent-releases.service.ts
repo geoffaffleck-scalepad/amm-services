@@ -452,7 +452,13 @@ export class AgentReleasesService {
     };
   }
 
-  async list(opts: { channel?: AgentChannel; platform?: AgentPlatform; arch?: AgentMacosArch; limit?: number; cursor?: string }) {
+  async list(opts: {
+    channel?: AgentChannel;
+    platform?: AgentPlatform;
+    arch?: AgentMacosArch;
+    pageSize: number;
+    cursor?: string;
+  }) {
     this.assertChannel(opts.channel);
     const { releases } = await this.getManifestCached();
     const sorted = [...releases].sort((a, b) => compareVersionsDesc(a.version, b.version));
@@ -469,17 +475,17 @@ export class AgentReleasesService {
               : sorted.filter((r) => !!r.platforms.macos?.arm64 || !!r.platforms.macos?.x86_64)
           : sorted;
 
-    const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+    const pageSize = Math.min(Math.max(opts.pageSize ?? 50, 1), 200);
     const c = decodeCursor(opts.cursor);
     const offset = typeof c?.id === 'number' ? (c.id as number) : 0;
-    const page = filtered.slice(offset, offset + limit);
-    const hasMore = offset + limit < filtered.length;
-    const nextCursor = hasMore ? encodeCursor({ sort_key: null, id: offset + limit }) : null;
+    const page = filtered.slice(offset, offset + pageSize);
+    const hasMore = offset + pageSize < filtered.length;
+    const nextCursor = hasMore ? encodeCursor({ sort_key: null, id: offset + pageSize }) : null;
 
     return {
-      items: page.map((r) => this.toDto(r, filter)),
+      data: page.map((r) => this.toDto(r, filter)),
+      total_count: filtered.length,
       next_cursor: nextCursor,
-      has_more: hasMore,
     };
   }
 }

@@ -16,7 +16,7 @@ import { JwtVerifyOnlyGuard } from '../auth/jwt-verify-only.guard';
 @ApiTags('debug')
 @ApiBearerAuth()
 @UseGuards(JwtVerifyOnlyGuard)
-@Controller('debug')
+@Controller('internal/v1/debug')
 export class DebugController {
   constructor(
     private readonly env: EnvService,

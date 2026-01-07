@@ -1,6 +1,10 @@
 import { decodeCursor, encodeCursor } from './pagination';
 
 describe('pagination cursor', () => {
+  beforeAll(() => {
+    process.env.PAGINATION_CURSOR_SECRET = 'test-secret-please-change-me';
+  });
+
   it('round-trips', () => {
     const cursor = encodeCursor({ sort_key: { a: 1 }, id: 'xyz' });
     const decoded = decodeCursor(cursor);
@@ -13,4 +17,3 @@ describe('pagination cursor', () => {
     expect(decodeCursor('not-base64')).toBeNull();
   });
 });
-

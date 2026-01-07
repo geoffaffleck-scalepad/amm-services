@@ -54,6 +54,10 @@ const envSchema = z.object({
     .optional()
     .transform((v) => (v ? Number(v) : 5)),
 
+  // Used to encrypt pagination cursors so they are opaque to clients.
+  // Must be stable across deploys to allow cursor reuse.
+  PAGINATION_CURSOR_SECRET: z.string().min(16),
+
   INGESTION_API_BASE_URL: z.string().min(1),
   INGESTION_API_TIMEOUT_MS: z
     .string()

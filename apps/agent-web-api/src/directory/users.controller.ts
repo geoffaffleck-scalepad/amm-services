@@ -18,6 +18,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { ScopeService } from '../auth/scope.service';
 import type { AuthUser } from '../auth/types';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { parsePageSize } from '../shared/pagination-query';
 import { DirectoryRepository } from './directory.repository';
 import { BulkDepartmentAssignDto, UpdateUserDto } from './dto';
 import { BulkDepartmentAssignResponseDto, UserDirectoryItemDto, UsersListResponseDto } from './responses.dto';
@@ -25,7 +26,7 @@ import { BulkDepartmentAssignResponseDto, UserDirectoryItemDto, UsersListRespons
 @ApiTags('directory')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller()
+@Controller('internal/v1')
 export class UsersController {
   constructor(
     private readonly repo: DirectoryRepository,
@@ -39,29 +40,44 @@ export class UsersController {
     @Param('tenant_id') tenantId: string,
     @Query('department_id') departmentIdRaw?: string,
     @Query('q') q?: string,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
     const c = decodeCursor(cursor);
     const userKeyCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
-    const where: string[] = ['u.tenant_id = $1'];
-    const params: any[] = [tenantId];
+    const baseWhere: string[] = ['u.tenant_id = $1'];
+    const baseParams: any[] = [tenantId];
     let p = 2;
 
     if (departmentIdRaw) {
       const departmentId = Number(departmentIdRaw);
       if (Number.isFinite(departmentId) && departmentId > 0) {
-        where.push(`u.department_id = $${p++}`);
-        params.push(departmentId);
+        baseWhere.push(`u.department_id = $${p++}`);
+        baseParams.push(departmentId);
       }
     }
     if (q) {
-      where.push(`(u.user_key ILIKE $${p++} OR u.username ILIKE $${p++})`);
-      params.push(`%${q}%`, `%${q}%`);
+      baseWhere.push(`(u.user_key ILIKE $${p++} OR u.username ILIKE $${p++})`);
+      baseParams.push(`%${q}%`, `%${q}%`);
     }
+
+    const countRes = await this.repo.getPool().query(
+      `
+        SELECT COUNT(1)::int AS total_count
+        FROM ${this.repo.usersTable} u
+        WHERE ${baseWhere.join(' AND ')}
+      `,
+      baseParams,
+    );
+    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
+
+    const where: string[] = [...baseWhere];
+    const params: any[] = [...baseParams];
+    p = params.length + 1;
     if (userKeyCursor) {
       where.push(`u.user_key > $${p++}`);
       params.push(userKeyCursor);
@@ -80,16 +96,16 @@ export class UsersController {
       ORDER BY u.user_key ASC
       LIMIT $${p++}
     `;
-    params.push(limit + 1);
+    params.push(pageSize + 1);
 
     const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > limit;
-    const items = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const hasMore = res.rows.length > pageSize;
+    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     const nextCursor =
-      hasMore && items.length > 0
-        ? encodeCursor({ sort_key: null, id: items[items.length - 1].user_key })
+      hasMore && data.length > 0
+        ? encodeCursor({ sort_key: null, id: data[data.length - 1].user_key })
         : null;
-    return { items, next_cursor: nextCursor, has_more: hasMore };
+    return { data, total_count: totalCount, next_cursor: nextCursor };
   }
 
   @Roles('partner_editor')

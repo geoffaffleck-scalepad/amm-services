@@ -12,8 +12,29 @@ At a high level:
 
 ## API Endpoints
 
-### `POST /v1/enrollment-tokens`
+### Enrollment tokens
+
+These endpoints manage enrollment tokens used to register devices.
+
+#### `POST /v1/enrollment-tokens`
 Creates an enrollment token (used to register a device).
+
+- Response: `201 Created`
+
+#### `GET /v1/enrollment-tokens?tenant_id=...`
+Lists active enrollment tokens for a tenant.
+
+- Pagination (cursor-based):
+  - query: `page_size` (default 50, max 200), `cursor` (opaque)
+  - response: `{ data: [...], total_count: number, next_cursor: string|null }`
+
+#### `GET /v1/enrollment-tokens/{token_id}`
+Fetches token metadata by id (no query params).
+
+#### `DELETE /v1/enrollment-tokens/{token_id}`
+Revokes an enrollment token.
+
+- Response: `204 No Content`
 
 Implementation: `src/agent_api/handlers/enrollment_tokens.py`
 

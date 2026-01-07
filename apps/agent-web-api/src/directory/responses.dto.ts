@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-import { PaginatedResponseDto } from '../shared/envelopes.dto';
+import { CursorPaginatedResponseDto } from '../shared/envelopes.dto';
 
 export class UserDirectoryItemDto {
   @ApiProperty()
@@ -16,9 +16,9 @@ export class UserDirectoryItemDto {
   department_name!: string | null;
 }
 
-export class UsersListResponseDto extends PaginatedResponseDto {
+export class UsersListResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [UserDirectoryItemDto] })
-  items!: UserDirectoryItemDto[];
+  data!: UserDirectoryItemDto[];
 }
 
 export class BulkDepartmentAssignResponseDto {
@@ -28,4 +28,3 @@ export class BulkDepartmentAssignResponseDto {
   @ApiProperty()
   updated_user_count!: number;
 }
-

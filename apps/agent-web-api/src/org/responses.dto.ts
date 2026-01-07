@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { PaginatedResponseDto } from '../shared/envelopes.dto';
+import { CursorPaginatedResponseDto } from '../shared/envelopes.dto';
 
 export class PartnerDto {
   @ApiProperty()
@@ -13,9 +13,9 @@ export class PartnerDto {
   status!: string;
 }
 
-export class PartnersListResponseDto extends PaginatedResponseDto {
+export class PartnersListResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [PartnerDto] })
-  items!: PartnerDto[];
+  data!: PartnerDto[];
 }
 
 export class TenantDto {
@@ -35,9 +35,9 @@ export class TenantDto {
   config?: Record<string, unknown>;
 }
 
-export class TenantsListResponseDto extends PaginatedResponseDto {
+export class TenantsListResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [TenantDto] })
-  items!: TenantDto[];
+  data!: TenantDto[];
 }
 
 export class DepartmentDto {
@@ -54,7 +54,7 @@ export class DepartmentDto {
   description?: string | null;
 }
 
-export class DepartmentsListResponseDto extends PaginatedResponseDto {
+export class DepartmentsListResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [DepartmentDto] })
-  items!: DepartmentDto[];
+  data!: DepartmentDto[];
 }

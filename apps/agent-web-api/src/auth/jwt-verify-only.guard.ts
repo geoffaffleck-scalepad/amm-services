@@ -46,8 +46,22 @@ export class JwtVerifyOnlyGuard implements CanActivate {
     try {
       const verified = await jwtVerify(token, this.jwks, {
         issuer: this.issuer,
-        audience: this.audience,
       });
+      const payload: any = verified.payload;
+
+      const tokenUse = typeof payload?.token_use === 'string' ? payload.token_use : null;
+      if (tokenUse === 'id') {
+        if (payload?.aud !== this.audience) throw new UnauthorizedException('Invalid token');
+      } else if (tokenUse === 'access') {
+        const clientId = typeof payload?.client_id === 'string' ? payload.client_id : null;
+        const aud = typeof payload?.aud === 'string' ? payload.aud : null;
+        if (clientId !== this.audience && aud !== this.audience) {
+          throw new UnauthorizedException('Invalid token');
+        }
+      } else {
+        throw new UnauthorizedException('Invalid token');
+      }
+
       req.jwtPayload = verified.payload;
       return true;
     } catch {
@@ -55,4 +69,3 @@ export class JwtVerifyOnlyGuard implements CanActivate {
     }
   }
 }
-

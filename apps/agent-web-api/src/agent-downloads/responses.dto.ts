@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { CursorPaginatedResponseDto } from '../shared/envelopes.dto';
+
 export class AgentPlatformArtifactDto {
   @ApiProperty({ example: 'ScalepadAgent-1.8.3.msi' })
   filename!: string;
@@ -57,15 +59,9 @@ export class AgentReleaseDto {
   platforms!: AgentPlatformsDto;
 }
 
-export class AgentReleasesListResponseDto {
+export class AgentReleasesListResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [AgentReleaseDto] })
-  items!: AgentReleaseDto[];
-
-  @ApiProperty({ nullable: true })
-  next_cursor!: string | null;
-
-  @ApiProperty()
-  has_more!: boolean;
+  data!: AgentReleaseDto[];
 }
 
 export class AgentDownloadLinksStableDto {

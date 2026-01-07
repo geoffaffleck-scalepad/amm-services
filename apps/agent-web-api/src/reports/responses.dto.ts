@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { PaginatedResponseDto } from '../shared/envelopes.dto';
+import { CursorPaginatedResponseDto } from '../shared/envelopes.dto';
 
 export class AppActivityReportRowDto {
   @ApiPropertyOptional({ nullable: true, description: 'Present when grouped by day.' })
@@ -97,23 +97,22 @@ export class UnmappedDomainDto {
   total_active_ms!: number;
 }
 
-export class AppActivityReportResponseDto extends PaginatedResponseDto {
+export class AppActivityReportResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [AppActivityReportRowDto] })
-  items!: AppActivityReportRowDto[];
+  data!: AppActivityReportRowDto[];
 }
 
-export class WebActivityReportResponseDto extends PaginatedResponseDto {
+export class WebActivityReportResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [WebActivityReportRowDto] })
-  items!: WebActivityReportRowDto[];
+  data!: WebActivityReportRowDto[];
 }
 
-export class DepartmentUsageReportResponseDto extends PaginatedResponseDto {
+export class DepartmentUsageReportResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [DepartmentUsageReportRowDto] })
-  items!: DepartmentUsageReportRowDto[];
+  data!: DepartmentUsageReportRowDto[];
 }
 
-export class UnmappedDomainsResponseDto extends PaginatedResponseDto {
+export class UnmappedDomainsResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [UnmappedDomainDto] })
-  items!: UnmappedDomainDto[];
+  data!: UnmappedDomainDto[];
 }
-

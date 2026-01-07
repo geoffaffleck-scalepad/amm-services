@@ -1,3 +1,4 @@
+import json
 import logging
 import secrets
 from dataclasses import dataclass
@@ -31,6 +32,58 @@ class EnrollmentTokenResponse:
     token_preview: str
     expires_at_utc: datetime
     remaining_uses: int | None
+
+
+def _cleanup_expired_cursors(cur) -> None:
+    try:
+        cur.execute(
+            "DELETE FROM pagination_cursors WHERE expires_at_utc < %s",
+            (datetime.now(timezone.utc),),
+        )
+    except Exception:
+        # Best-effort cleanup; never fail the request.
+        return
+
+
+def _create_cursor(cur, *, tenant_id: str, partner_id: str, created_at_utc: datetime, token_id: str) -> str:
+    token = "cur_" + secrets.token_urlsafe(24)
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
+    payload = {
+        "tenant_id": tenant_id,
+        "partner_id": partner_id,
+        "created_at_utc": created_at_utc.isoformat(),
+        "token_id": token_id,
+    }
+    cur.execute(
+        """
+        INSERT INTO pagination_cursors (token, payload, expires_at_utc)
+        VALUES (%s, %s::jsonb, %s)
+        """,
+        (token, json.dumps(payload), expires_at),
+    )
+    return token
+
+
+def _load_cursor(cur, token: str) -> dict:
+    cur.execute(
+        """
+        SELECT payload, expires_at_utc
+        FROM pagination_cursors
+        WHERE token = %s
+        """,
+        (token,),
+    )
+    row = cur.fetchone()
+    if not row:
+        raise ValueError("Cursor not found")
+    payload, expires_at = row
+    if isinstance(expires_at, datetime) and expires_at <= datetime.now(timezone.utc):
+        raise ValueError("Cursor expired")
+    if isinstance(payload, str):
+        payload = json.loads(payload)
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid cursor payload")
+    return payload
 
 
 def _generate_enrollment_token() -> tuple[str, str]:
@@ -439,22 +492,20 @@ def _handle_create(event: Dict[str, Any]) -> Dict[str, Any]:
         expires_at_utc=expires_at,
         remaining_uses=max_uses,
     )
-    return json_response(HTTPStatus.OK, resp)
+    return json_response(HTTPStatus.CREATED, resp)
 
 
 def _handle_list(event: Dict[str, Any]) -> Dict[str, Any]:
-    """GET /v1/enrollment-tokens?tenant_id=..."""
+    """GET /v1/enrollment-tokens?tenant_id=...&page_size=...&cursor=..."""
     tenant_id = get_query_param(event, "tenant_id")
     if not tenant_id:
         return error_response(HTTPStatus.BAD_REQUEST, "tenant_id is required")
 
-    limit_raw = get_query_param(event, "limit") or "50"
-    offset_raw = get_query_param(event, "offset") or "0"
+    page_size_raw = get_query_param(event, "page_size") or get_query_param(event, "limit") or "50"
     try:
-        limit = max(1, min(200, int(limit_raw)))
-        offset = max(0, int(offset_raw))
+        page_size = max(1, min(200, int(page_size_raw)))
     except ValueError:
-        return error_response(HTTPStatus.BAD_REQUEST, "Invalid limit/offset")
+        return error_response(HTTPStatus.BAD_REQUEST, "Invalid page_size")
 
     with get_connection() as conn, conn.cursor() as cur:
         now = datetime.now(timezone.utc)
@@ -465,60 +516,121 @@ def _handle_list(event: Dict[str, Any]) -> Dict[str, Any]:
         except AuthError as exc:
             return error_response(exc.status, exc.message)
 
+        _cleanup_expired_cursors(cur)
+
+        cursor_token = get_query_param(event, "cursor")
+        cursor_created_at: datetime | None = None
+        cursor_token_id: str | None = None
+        if cursor_token:
+            try:
+                payload = _load_cursor(cur, cursor_token)
+            except ValueError:
+                return error_response(HTTPStatus.BAD_REQUEST, "Invalid cursor")
+
+            if payload.get("tenant_id") != tenant_id or payload.get("partner_id") != partner_id:
+                return error_response(HTTPStatus.BAD_REQUEST, "Invalid cursor")
+
+            created_raw = payload.get("created_at_utc")
+            token_id_raw = payload.get("token_id")
+            if not isinstance(created_raw, str) or not isinstance(token_id_raw, str):
+                return error_response(HTTPStatus.BAD_REQUEST, "Invalid cursor")
+            try:
+                cursor_created_at = datetime.fromisoformat(created_raw.replace("Z", "+00:00"))
+            except ValueError:
+                return error_response(HTTPStatus.BAD_REQUEST, "Invalid cursor")
+            cursor_token_id = token_id_raw
+
+        where: List[str] = [
+            "tenant_id = %s",
+            "partner_id = %s",
+            "(expires_at_utc IS NULL OR expires_at_utc > %s)",
+        ]
+        params: List[Any] = [tenant_id, partner_id, now]
+        if cursor_created_at and cursor_token_id:
+            # Descending ORDER BY requires "older than" cursor.
+            where.append("(created_at_utc, id) < (%s, %s)")
+            params.extend([cursor_created_at, cursor_token_id])
+
         cur.execute(
-            """
+            f"""
             SELECT
                 id, tenant_id, partner_id, site_id,
                 description, token_preview, max_uses, remaining_uses,
                 expires_at_utc, status, created_at_utc
             FROM enrollment_tokens
-            WHERE tenant_id = %s AND partner_id = %s
-              AND (expires_at_utc IS NULL OR expires_at_utc > %s)
+            WHERE {" AND ".join(where)}
             ORDER BY created_at_utc DESC, id DESC
-            LIMIT %s OFFSET %s
+            LIMIT %s
             """,
-            (tenant_id, partner_id, now, limit, offset),
+            (*params, page_size + 1),
         )
         rows = cur.fetchall()
-        items: List[Dict[str, Any]] = [_row_to_metadata(r, now=now).__dict__ for r in rows]
+        has_more = len(rows) > page_size
+        page_rows = rows[:page_size] if has_more else rows
+        data: List[Dict[str, Any]] = [_row_to_metadata(r, now=now).__dict__ for r in page_rows]
 
-        # Determine has_more via one extra row count query (cheap enough at this scale).
+        next_cursor: str | None = None
+        if has_more and page_rows:
+            last = page_rows[-1]
+            last_id = last[0]
+            last_created_at = last[10]
+            if isinstance(last_id, str) and isinstance(last_created_at, datetime):
+                next_cursor = _create_cursor(
+                    cur,
+                    tenant_id=tenant_id,
+                    partner_id=partner_id,
+                    created_at_utc=last_created_at,
+                    token_id=last_id,
+                )
+
         cur.execute(
             """
-            SELECT COUNT(1)
+            SELECT COUNT(1)::int
             FROM enrollment_tokens
             WHERE tenant_id = %s AND partner_id = %s
               AND (expires_at_utc IS NULL OR expires_at_utc > %s)
             """,
             (tenant_id, partner_id, now),
         )
-        total = int(cur.fetchone()[0])
+        total = int(cur.fetchone()[0] or 0)
+        conn.commit()
 
     return json_response(
         HTTPStatus.OK,
         {
-            "items": items,
-            "limit": limit,
-            "offset": offset,
-            "has_more": (offset + limit) < total,
+            "data": data,
+            "total_count": total,
+            "next_cursor": next_cursor,
         },
     )
 
 
 def _handle_get(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
-    """GET /v1/enrollment-tokens/{token_id}?tenant_id=..."""
-    tenant_id = get_query_param(event, "tenant_id")
-    if not tenant_id:
-        return error_response(HTTPStatus.BAD_REQUEST, "tenant_id is required")
-
     with get_connection() as conn, conn.cursor() as cur:
         now = datetime.now(timezone.utc)
+        cur.execute(
+            """
+            SELECT tenant_id, partner_id
+            FROM enrollment_tokens
+            WHERE id = %s
+            """,
+            (token_id,),
+        )
+        owner = cur.fetchone()
+        if not owner:
+            return error_response(HTTPStatus.NOT_FOUND, "Token not found")
+        tenant_id, expected_partner_id = owner
+        if not isinstance(tenant_id, str) or not isinstance(expected_partner_id, str):
+            return error_response(HTTPStatus.INTERNAL_SERVER_ERROR, "Invalid token record")
+
         try:
             partner_id = _authorize_partner_tenant(cur, event=event, tenant_id=tenant_id)
         except PermissionError as exc:
             return error_response(HTTPStatus.UNAUTHORIZED, str(exc))
         except AuthError as exc:
             return error_response(exc.status, exc.message)
+        if partner_id != expected_partner_id:
+            return error_response(HTTPStatus.NOT_FOUND, "Token not found")
 
         cur.execute(
             """
@@ -539,47 +651,51 @@ def _handle_get(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
     return json_response(HTTPStatus.OK, item)
 
 
-def _handle_revoke(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
-    """POST /v1/enrollment-tokens/{token_id}/revoke"""
-    tenant_id = get_query_param(event, "tenant_id")
-    if not tenant_id:
-        try:
-            body = parse_json_body(event)
-        except ValueError:
-            return error_response(HTTPStatus.BAD_REQUEST, "Invalid JSON body")
-        tenant_id = body.get("tenant_id")
-
-    if not tenant_id:
-        return error_response(HTTPStatus.BAD_REQUEST, "tenant_id is required")
+def _handle_delete(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
+    """DELETE /v1/enrollment-tokens/{token_id}"""
 
     with get_connection() as conn, conn.cursor() as cur:
         now = datetime.now(timezone.utc)
+        cur.execute(
+            """
+            SELECT tenant_id, partner_id
+            FROM enrollment_tokens
+            WHERE id = %s
+            """,
+            (token_id,),
+        )
+        owner = cur.fetchone()
+        if not owner:
+            return error_response(HTTPStatus.NOT_FOUND, "Token not found")
+        tenant_id, expected_partner_id = owner
+        if not isinstance(tenant_id, str) or not isinstance(expected_partner_id, str):
+            return error_response(HTTPStatus.INTERNAL_SERVER_ERROR, "Invalid token record")
+
         try:
             partner_id = _authorize_partner_tenant(cur, event=event, tenant_id=tenant_id)
         except PermissionError as exc:
             return error_response(HTTPStatus.UNAUTHORIZED, str(exc))
         except AuthError as exc:
             return error_response(exc.status, exc.message)
+        if partner_id != expected_partner_id:
+            return error_response(HTTPStatus.NOT_FOUND, "Token not found")
 
         cur.execute(
             """
             UPDATE enrollment_tokens
             SET status = 'revoked'
             WHERE id = %s AND tenant_id = %s AND partner_id = %s
-            RETURNING
-                id, tenant_id, partner_id, site_id,
-                description, token_preview, max_uses, remaining_uses,
-                expires_at_utc, status, created_at_utc
             """,
             (token_id, tenant_id, partner_id),
         )
-        row = cur.fetchone()
-        if not row:
-            return error_response(HTTPStatus.NOT_FOUND, "Token not found")
         conn.commit()
-        item = _row_to_metadata(row, now=now).__dict__
+    return {"statusCode": HTTPStatus.NO_CONTENT.value, "headers": {}, "body": ""}
 
-    return json_response(HTTPStatus.OK, item)
+
+def _handle_revoke_legacy(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
+    """POST /v1/enrollment-tokens/{token_id}/revoke (deprecated alias)."""
+    # Back-compat: allow clients that still send tenant_id in body/query, but it is no longer required.
+    return _handle_delete(event, token_id)
 
 
 def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
@@ -602,7 +718,9 @@ def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
             token_id = parts[2]
             if method == "GET" and len(parts) == 3:
                 return _handle_get(event, token_id)
+            if method == "DELETE" and len(parts) == 3:
+                return _handle_delete(event, token_id)
             if method == "POST" and len(parts) == 4 and parts[3] == "revoke":
-                return _handle_revoke(event, token_id)
+                return _handle_revoke_legacy(event, token_id)
 
     return error_response(HTTPStatus.NOT_FOUND, "Not found")

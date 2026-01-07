@@ -7,6 +7,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { ScopeService } from '../auth/scope.service';
 import type { AuthUser } from '../auth/types';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { parsePageSize } from '../shared/pagination-query';
 import { EnvService } from '../env/env.service';
 import { ReportsRepository } from './reports.repository';
 import { ReportQueryDto } from './dto';
@@ -63,7 +64,7 @@ function parseReportCursor(cursor?: string): ReportCursor | null {
 @ApiTags('reports')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller()
+@Controller('internal/v1')
 export class ReportsController {
   constructor(
     private readonly scope: ScopeService,
@@ -109,11 +110,12 @@ export class ReportsController {
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
     @Query() q: ReportQueryDto,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
     const threshold = this.env.get('PRIVACY_MIN_GROUP_THRESHOLD');
 
     const requestedGroupBy = q.group_by ?? 'day';
@@ -238,6 +240,26 @@ export class ReportsController {
         ? 'COALESCE(total_session_count, 0)'
         : 'COALESCE(total_active_ms, 0)';
 
+    const totalCountRes = await this.repo.getPool().query(
+      `
+        WITH base AS (
+          ${groupSelect}
+        ), ordered AS (
+          SELECT
+            *,
+            CASE WHEN activity_date IS NULL THEN 0 ELSE (DATE '9999-12-31' - activity_date)::int END AS date_sort,
+            (9223372036854775807::bigint - ${metricExpr})::bigint AS metric_sort,
+            COALESCE(department_id::bigint, 0)::bigint AS department_id_sort,
+            COALESCE(application_id::text, app_key, app_name, '') AS identity_key
+          FROM base
+        )
+        SELECT COUNT(1)::int AS total_count
+        FROM ordered
+      `,
+      params,
+    );
+    const totalCount = Number(totalCountRes.rows?.[0]?.total_count ?? 0);
+
     const cursorFilter = reportCursor
       ? `WHERE (date_sort, metric_sort, department_id_sort, identity_key) > ($${p++}::int, $${p++}::bigint, $${p++}::bigint, $${p++}::text)`
       : '';
@@ -268,12 +290,12 @@ export class ReportsController {
       ORDER BY date_sort ASC, metric_sort ASC, department_id_sort ASC, identity_key ASC
       LIMIT $${p++}
     `;
-    params.push(limit + 1);
+    params.push(pageSize + 1);
 
     const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > limit;
-    const rows = hasMore ? res.rows.slice(0, limit) : res.rows;
-    const items = rows.map((r) => {
+    const hasMore = res.rows.length > pageSize;
+    const rows = hasMore ? res.rows.slice(0, pageSize) : res.rows;
+    const data = rows.map((r) => {
       const copy = { ...r };
       delete (copy as any).date_sort;
       delete (copy as any).metric_sort;
@@ -300,7 +322,7 @@ export class ReportsController {
             id: null,
           })
         : null;
-    return { items, next_cursor: nextCursor, has_more: hasMore };
+    return { data, total_count: totalCount, next_cursor: nextCursor };
   }
 
   @Get('tenants/:tenant_id/reports/web-activity')
@@ -309,11 +331,12 @@ export class ReportsController {
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
     @Query() q: ReportQueryDto,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
     const threshold = this.env.get('PRIVACY_MIN_GROUP_THRESHOLD');
 
     const requestedGroupBy = q.group_by ?? 'day';
@@ -433,6 +456,26 @@ export class ReportsController {
         ? 'COALESCE(total_session_count, 0)'
         : 'COALESCE(total_active_ms, 0)';
 
+    const totalCountRes = await this.repo.getPool().query(
+      `
+        WITH base AS (
+          ${groupSelect}
+        ), ordered AS (
+          SELECT
+            *,
+            CASE WHEN activity_date IS NULL THEN 0 ELSE (DATE '9999-12-31' - activity_date)::int END AS date_sort,
+            (9223372036854775807::bigint - ${metricExpr})::bigint AS metric_sort,
+            COALESCE(department_id::bigint, 0)::bigint AS department_id_sort,
+            COALESCE(application_id::text, domain, '') AS identity_key
+          FROM base
+        )
+        SELECT COUNT(1)::int AS total_count
+        FROM ordered
+      `,
+      params,
+    );
+    const totalCount = Number(totalCountRes.rows?.[0]?.total_count ?? 0);
+
     const cursorFilter = reportCursor
       ? `WHERE (date_sort, metric_sort, department_id_sort, identity_key) > ($${p++}::int, $${p++}::bigint, $${p++}::bigint, $${p++}::text)`
       : '';
@@ -463,12 +506,12 @@ export class ReportsController {
       ORDER BY date_sort ASC, metric_sort ASC, department_id_sort ASC, identity_key ASC
       LIMIT $${p++}
     `;
-    params.push(limit + 1);
+    params.push(pageSize + 1);
 
     const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > limit;
-    const rows = hasMore ? res.rows.slice(0, limit) : res.rows;
-    const items = rows.map((r) => {
+    const hasMore = res.rows.length > pageSize;
+    const rows = hasMore ? res.rows.slice(0, pageSize) : res.rows;
+    const data = rows.map((r) => {
       const copy = { ...r };
       delete (copy as any).date_sort;
       delete (copy as any).metric_sort;
@@ -494,7 +537,7 @@ export class ReportsController {
             id: null,
           })
         : null;
-    return { items, next_cursor: next, has_more: hasMore };
+    return { data, total_count: totalCount, next_cursor: next };
   }
 
   @Get('tenants/:tenant_id/reports/departments/usage')
@@ -525,8 +568,8 @@ export class ReportsController {
       ORDER BY d.name ASC NULLS LAST, a.department_id ASC
     `;
     const res = await this.repo.getPool().query(sql, [tenantId, dateFrom, dateTo]);
-    const items = res.rows.map((r) => (tenantIsSmall ? { ...r, suppressed: false } : applySuppression(r, threshold)));
-    return { items, next_cursor: null, has_more: false };
+    const data = res.rows.map((r) => (tenantIsSmall ? { ...r, suppressed: false } : applySuppression(r, threshold)));
+    return { data, total_count: data.length, next_cursor: null };
   }
 
   @Get('tenants/:tenant_id/reports/web-activity/unmapped-domains')
@@ -536,22 +579,75 @@ export class ReportsController {
     @Param('tenant_id') tenantId: string,
     @Query('date_from') dateFrom: string,
     @Query('date_to') dateTo: string,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
+    @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
+    const c = decodeCursor(cursor);
+    const cursorTotal = typeof c?.sort_key === 'number' ? (c.sort_key as number) : null;
+    const cursorDomain = typeof c?.id === 'string' ? (c.id as string) : null;
+
+    const countRes = await this.repo.getPool().query(
+      `
+        SELECT COUNT(1)::int AS total_count
+        FROM (
+          SELECT domain
+          FROM ${this.repo.webActivityTenantTable}
+          WHERE tenant_id = $1
+            AND activity_date >= $2::date
+            AND activity_date <= $3::date
+            AND application_id IS NULL
+          GROUP BY domain
+        ) t
+      `,
+      [tenantId, dateFrom, dateTo],
+    );
+    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
+
+    const where: string[] = [
+      'tenant_id = $1',
+      'activity_date >= $2::date',
+      'activity_date <= $3::date',
+      'application_id IS NULL',
+    ];
+    const params: any[] = [tenantId, dateFrom, dateTo];
+    let p = 4;
+
+    const having: string[] = [];
+    if (cursorTotal !== null && cursorDomain) {
+      // Keyset pagination on (total_active_ms desc, domain asc).
+      having.push(
+        `(
+          SUM(total_active_ms)::bigint < $${p++}::bigint
+          OR (SUM(total_active_ms)::bigint = $${p++}::bigint AND domain > $${p++}::text)
+        )`,
+      );
+      params.push(cursorTotal, cursorTotal, cursorDomain);
+    }
+
     const sql = `
       SELECT domain, SUM(total_active_ms)::bigint AS total_active_ms
       FROM ${this.repo.webActivityTenantTable}
-      WHERE tenant_id = $1
-        AND activity_date >= $2::date
-        AND activity_date <= $3::date
-        AND application_id IS NULL
+      WHERE ${where.join('\n        AND ')}
       GROUP BY domain
+      ${having.length > 0 ? `HAVING ${having.join(' AND ')}` : ''}
       ORDER BY total_active_ms DESC, domain ASC
-      LIMIT $4
+      LIMIT $${p++}
     `;
-    const res = await this.repo.getPool().query(sql, [tenantId, dateFrom, dateTo, limit]);
-    return { items: res.rows, next_cursor: null, has_more: false };
+    params.push(pageSize + 1);
+
+    const res = await this.repo.getPool().query(sql, params);
+    const hasMore = res.rows.length > pageSize;
+    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
+    const nextCursor =
+      hasMore && data.length > 0
+        ? encodeCursor({
+            sort_key: Number(data[data.length - 1].total_active_ms),
+            id: String(data[data.length - 1].domain),
+          })
+        : null;
+    return { data, total_count: totalCount, next_cursor: nextCursor };
   }
 }

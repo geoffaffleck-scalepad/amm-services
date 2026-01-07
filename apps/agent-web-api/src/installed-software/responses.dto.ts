@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-import { PaginatedResponseDto } from '../shared/envelopes.dto';
+import { CursorPaginatedResponseDto } from '../shared/envelopes.dto';
 
 export class InstalledSoftwareDeviceAppDto {
   @ApiProperty()
@@ -58,8 +58,7 @@ export class InstalledSoftwareDeviceAppDto {
   last_source_upload_id!: string | null;
 }
 
-export class InstalledSoftwareDeviceAppsListResponseDto extends PaginatedResponseDto {
+export class InstalledSoftwareDeviceAppsListResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [InstalledSoftwareDeviceAppDto] })
-  items!: InstalledSoftwareDeviceAppDto[];
+  data!: InstalledSoftwareDeviceAppDto[];
 }
-

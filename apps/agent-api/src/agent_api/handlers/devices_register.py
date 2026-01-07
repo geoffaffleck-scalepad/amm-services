@@ -167,4 +167,4 @@ def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
         device_token=device_token,
         token_expires_at_utc=None,
     )
-    return json_response(HTTPStatus.OK, resp)
+    return json_response(HTTPStatus.CREATED, resp)

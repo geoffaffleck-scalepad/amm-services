@@ -7,11 +7,12 @@ import { RolesGuard } from '../auth/roles.guard';
 import { AgentReleasesService } from './agent-releases.service';
 import { AgentDownloadQueryDto, AgentReleaseQueryDto } from './dto';
 import { AgentDownloadLinksResponseDto, AgentReleaseDto, AgentReleasesListResponseDto } from './responses.dto';
+import { parsePageSize } from '../shared/pagination-query';
 
 @ApiTags('agent-downloads')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('agent')
+@Controller('v1/agent')
 export class AgentDownloadsController {
   constructor(private readonly releases: AgentReleasesService) {}
 
@@ -37,12 +38,12 @@ export class AgentDownloadsController {
   @ApiOkResponse({ type: AgentReleasesListResponseDto })
   async list(
     @Query() query: AgentReleaseQueryDto,
+    @Query('page_size') pageSizeRaw?: string,
     @Query('limit') limitRaw?: string,
     @Query('cursor') cursor?: string,
   ) {
-    const limitCandidate = limitRaw ? Number(limitRaw) : undefined;
-    const limit = typeof limitCandidate === 'number' && Number.isFinite(limitCandidate) ? limitCandidate : undefined;
-    return this.releases.list({ channel: query.channel, platform: query.platform, arch: query.arch, limit, cursor });
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
+    return this.releases.list({ channel: query.channel, platform: query.platform, arch: query.arch, pageSize, cursor });
   }
 
   @Get('downloads/latest')

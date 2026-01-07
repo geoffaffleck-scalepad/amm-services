@@ -74,9 +74,59 @@ def json_response(
         "body": json.dumps(body, default=str),
     }
 
+def _default_error_code(status: HTTPStatus) -> str:
+    if status == HTTPStatus.BAD_REQUEST:
+        return "VALIDATION_ERROR"
+    if status == HTTPStatus.UNAUTHORIZED:
+        return "UNAUTHENTICATED"
+    if status == HTTPStatus.PAYMENT_REQUIRED:
+        return "PAYMENT_REQUIRED"
+    if status == HTTPStatus.FORBIDDEN:
+        return "FORBIDDEN"
+    if status == HTTPStatus.NOT_FOUND:
+        return "NOT_FOUND"
+    if status == HTTPStatus.CONFLICT:
+        return "CONFLICT"
+    if status == HTTPStatus.UNPROCESSABLE_ENTITY:
+        return "UNPROCESSABLE_ENTITY"
+    if status == HTTPStatus.TOO_MANY_REQUESTS:
+        return "RATE_LIMITED"
+    if status == HTTPStatus.SERVICE_UNAVAILABLE:
+        return "SERVICE_UNAVAILABLE"
+    if status.value >= 500:
+        return "INTERNAL_ERROR"
+    return "REQUEST_FAILED"
 
-def error_response(status: HTTPStatus, message: str) -> LambdaResponse:
-    return json_response(status, {"error": message})
+
+def _default_error_title(code: str) -> str:
+    return {
+        "VALIDATION_ERROR": "Validation error",
+        "UNAUTHENTICATED": "Unauthorized",
+        "PAYMENT_REQUIRED": "Payment required",
+        "FORBIDDEN": "Forbidden",
+        "NOT_FOUND": "Not found",
+        "CONFLICT": "Conflict",
+        "UNPROCESSABLE_ENTITY": "Unprocessable entity",
+        "RATE_LIMITED": "Too many requests",
+        "SERVICE_UNAVAILABLE": "Service unavailable",
+        "INTERNAL_ERROR": "Internal error",
+        "REQUEST_FAILED": "Request failed",
+    }.get(code, "Request failed")
+
+
+def error_response(
+    status: HTTPStatus,
+    detail: str,
+    *,
+    code: str | None = None,
+    title: str | None = None,
+) -> LambdaResponse:
+    error_code = code or _default_error_code(status)
+    error_title = title or _default_error_title(error_code)
+    return json_response(
+        status,
+        {"errors": [{"code": error_code, "title": error_title, "detail": detail}]},
+    )
 
 
 def get_authorization_token(event: LambdaEvent) -> str | None:

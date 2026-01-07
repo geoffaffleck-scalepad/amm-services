@@ -3,13 +3,14 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   NotFoundException,
   Param,
   Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -24,7 +25,7 @@ import { DepartmentDto, DepartmentsListResponseDto } from './responses.dto';
 @ApiTags('org')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller()
+@Controller('internal/v1')
 export class DepartmentsController {
   constructor(
     private readonly org: OrgRepository,
@@ -65,7 +66,7 @@ export class DepartmentsController {
       ORDER BY name ASC, id ASC
     `;
     const res = await this.org.getPool().query(sql, [tenantId]);
-    return { items: res.rows, next_cursor: null, has_more: false };
+    return { data: res.rows, total_count: res.rows.length, next_cursor: null };
   }
 
   @Roles('partner_editor')
@@ -120,7 +121,8 @@ export class DepartmentsController {
 
   @Roles('partner_editor')
   @Delete('tenants/:tenant_id/departments/:department_id')
-  @ApiOkResponse({ type: DepartmentDto })
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Department deleted.' })
   async deleteDepartment(
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
@@ -134,10 +136,8 @@ export class DepartmentsController {
     const sql = `
       DELETE FROM ${this.org.departmentsTable}
       WHERE tenant_id = $1 AND id = $2
-      RETURNING id, tenant_id, name, description
     `;
     const res = await this.org.getPool().query(sql, [tenantId, departmentId]);
-    if (res.rows.length === 0) throw new NotFoundException('Department not found');
-    return res.rows[0];
+    if (res.rowCount === 0) throw new NotFoundException('Department not found');
   }
 }

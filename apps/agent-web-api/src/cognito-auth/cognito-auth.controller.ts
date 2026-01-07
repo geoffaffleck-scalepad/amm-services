@@ -55,7 +55,7 @@ function toAuthResponse(payload: any): CognitoAuthResponseDto {
 }
 
 @ApiTags('auth')
-@Controller('auth')
+@Controller('v1/auth')
 export class CognitoAuthController {
   constructor(
     private readonly cognito: CognitoAuthService,

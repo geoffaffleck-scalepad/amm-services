@@ -16,12 +16,13 @@ import { ScopeService } from '../auth/scope.service';
 import type { AuthUser } from '../auth/types';
 import { DevicesRepository } from '../devices/devices.repository';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { parsePageSize } from '../shared/pagination-query';
 import { SettingsRepository } from './settings.repository';
 
 @ApiTags('settings')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller()
+@Controller('internal/v1')
 export class SettingsController {
   constructor(
     private readonly scope: ScopeService,
@@ -34,22 +35,23 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
       description: 'Latest device information snapshot row per device (tenant-wide).',
     },
   })
   async getAllDeviceInformation(
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
     const c = decodeCursor(cursor);
     const deviceCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
@@ -69,16 +71,24 @@ export class SettingsController {
       ORDER BY device_id ASC, updated_at_utc DESC NULLS LAST
       LIMIT $${p++}
     `;
-    params.push(limit + 1);
+    params.push(pageSize + 1);
+
+    const countRes = await this.repo
+      .getPool()
+      .query(
+        `SELECT COUNT(DISTINCT device_id)::int AS total_count FROM ${this.repo.deviceInformationTable} WHERE tenant_id = $1`,
+        [tenantId],
+      );
+    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
 
     const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > limit;
-    const items = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const hasMore = res.rows.length > pageSize;
+    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     const nextCursor =
-      hasMore && items.length > 0
-        ? encodeCursor({ sort_key: null, id: items[items.length - 1].device_id })
+      hasMore && data.length > 0
+        ? encodeCursor({ sort_key: null, id: data[data.length - 1].device_id })
         : null;
-    return { items, next_cursor: nextCursor, has_more: hasMore };
+    return { data, total_count: totalCount, next_cursor: nextCursor };
   }
 
   @Get('tenants/:tenant_id/devices/:device_id/information')
@@ -113,11 +123,11 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
       description:
         'Tenant-wide device information history. Intended for bounded ranges and pagination (e.g., exports).',
     },
@@ -127,7 +137,8 @@ export class SettingsController {
     @Param('tenant_id') tenantId: string,
     @Query('updated_from_utc') updatedFromUtc?: string,
     @Query('updated_to_utc') updatedToUtc?: string,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
@@ -135,7 +146,7 @@ export class SettingsController {
       throw new BadRequestException('updated_from_utc and updated_to_utc are required');
     }
 
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
     const c = decodeCursor(cursor);
     const cursorKey = typeof c?.id === 'string' ? (c.id as string) : null;
 
@@ -167,19 +178,31 @@ export class SettingsController {
       ORDER BY device_id ASC, updated_at_utc ASC
       LIMIT $${p++}
     `;
-    params.push(limit + 1);
+    params.push(pageSize + 1);
+
+    const countRes = await this.repo.getPool().query(
+      `
+        SELECT COUNT(1)::int AS total_count
+        FROM ${this.repo.deviceInformationTable}
+        WHERE tenant_id = $1
+          AND updated_at_utc >= $2::timestamptz
+          AND updated_at_utc <= $3::timestamptz
+      `,
+      [tenantId, updatedFromUtc, updatedToUtc],
+    );
+    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
 
     const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > limit;
-    const rows = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const hasMore = res.rows.length > pageSize;
+    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     const next =
-      hasMore && rows.length > 0
+      hasMore && data.length > 0
         ? encodeCursor({
             sort_key: null,
-            id: `${rows[rows.length - 1].device_id}|${rows[rows.length - 1].updated_at_utc}`,
+            id: `${data[data.length - 1].device_id}|${data[data.length - 1].updated_at_utc}`,
           })
         : null;
-    return { items: rows, next_cursor: next, has_more: hasMore };
+    return { data, total_count: totalCount, next_cursor: next };
   }
 
   @Get('tenants/:tenant_id/devices/:device_id/information/history')
@@ -187,11 +210,11 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
       description: 'Device information snapshots over time.',
     },
   })
@@ -222,7 +245,7 @@ export class SettingsController {
       ORDER BY updated_at_utc DESC NULLS LAST
     `;
     const res = await this.repo.getPool().query(sql, params);
-    return { items: res.rows, next_cursor: null, has_more: false };
+    return { data: res.rows, total_count: res.rows.length, next_cursor: null };
   }
 
   @Get('tenants/:tenant_id/devices/:device_id/settings')
@@ -230,11 +253,11 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
     },
   })
   async getDeviceSettings(
@@ -252,7 +275,7 @@ export class SettingsController {
       LIMIT 1
     `;
     const res = await this.repo.getPool().query(sql, [tenantId, deviceId]);
-    return { items: res.rows, next_cursor: null, has_more: false };
+    return { data: res.rows, total_count: res.rows.length, next_cursor: null };
   }
 
   @Get('tenants/:tenant_id/devices/:device_id/settings/history')
@@ -260,11 +283,11 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
       description: 'Device settings daily history (time-series).',
     },
   })
@@ -295,7 +318,7 @@ export class SettingsController {
       ORDER BY day_local ASC
     `;
     const res = await this.repo.getPool().query(sql, params);
-    return { items: res.rows, next_cursor: null, has_more: false };
+    return { data: res.rows, total_count: res.rows.length, next_cursor: null };
   }
 
   @Get('tenants/:tenant_id/devices/settings')
@@ -303,38 +326,53 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
     },
   })
   async getDevicesLatestSettings(
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
     // example filters; pass-through as column filters if present
     @Query('disk_encryption') diskEncryption?: string,
     @Query('firewall') firewall?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
     const c = decodeCursor(cursor);
     const deviceCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
-    const where: string[] = ['tenant_id = $1'];
-    const params: any[] = [tenantId];
+    const baseWhere: string[] = ['tenant_id = $1'];
+    const baseParams: any[] = [tenantId];
     let p = 2;
     if (diskEncryption) {
-      where.push(`disk_encryption = $${p++}`);
-      params.push(diskEncryption);
+      baseWhere.push(`disk_encryption = $${p++}`);
+      baseParams.push(diskEncryption);
     }
     if (firewall) {
-      where.push(`firewall = $${p++}`);
-      params.push(firewall);
+      baseWhere.push(`firewall = $${p++}`);
+      baseParams.push(firewall);
     }
+
+    const countRes = await this.repo.getPool().query(
+      `
+        SELECT COUNT(DISTINCT device_id)::int AS total_count
+        FROM ${this.repo.deviceSettingsDailyTable}
+        WHERE ${baseWhere.join(' AND ')}
+      `,
+      baseParams,
+    );
+    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
+
+    const where: string[] = [...baseWhere];
+    const params: any[] = [...baseParams];
+    p = params.length + 1;
     if (deviceCursor) {
       where.push(`device_id > $${p++}`);
       params.push(deviceCursor);
@@ -348,16 +386,16 @@ export class SettingsController {
       ORDER BY device_id ASC, day_local DESC, observed_at_utc DESC NULLS LAST
       LIMIT $${p++}
     `;
-    params.push(limit + 1);
+    params.push(pageSize + 1);
 
     const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > limit;
-    const items = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const hasMore = res.rows.length > pageSize;
+    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     const nextCursor =
-      hasMore && items.length > 0
-        ? encodeCursor({ sort_key: null, id: items[items.length - 1].device_id })
+      hasMore && data.length > 0
+        ? encodeCursor({ sort_key: null, id: data[data.length - 1].device_id })
         : null;
-    return { items, next_cursor: nextCursor, has_more: hasMore };
+    return { data, total_count: totalCount, next_cursor: nextCursor };
   }
 
   // Back-compat alias (older clients used /devices/settings/latest).
@@ -366,23 +404,24 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
       description: 'Deprecated. Use /v1/tenants/:tenant_id/devices/settings.',
     },
   })
   async getDevicesLatestSettingsLegacy(
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
+    @Query('page_size') pageSizeRaw?: string,
     @Query('limit') limitRaw?: string,
     @Query('cursor') cursor?: string,
     @Query('disk_encryption') diskEncryption?: string,
     @Query('firewall') firewall?: string,
   ) {
-    return this.getDevicesLatestSettings(user, tenantId, limitRaw, cursor, diskEncryption, firewall);
+    return this.getDevicesLatestSettings(user, tenantId, pageSizeRaw, limitRaw, cursor, diskEncryption, firewall);
   }
 
   @Get('tenants/:tenant_id/devices/settings/history')
@@ -390,11 +429,11 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
       description:
         'Tenant-wide device settings history. Intended for bounded date ranges and pagination (e.g., exports).',
     },
@@ -404,7 +443,8 @@ export class SettingsController {
     @Param('tenant_id') tenantId: string,
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
@@ -412,7 +452,7 @@ export class SettingsController {
       // Keep this endpoint bounded; per-device history does not require date range.
       throw new BadRequestException('date_from and date_to are required');
     }
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
     const c = decodeCursor(cursor);
     const cursorKey = typeof c?.id === 'string' ? (c.id as string) : null;
 
@@ -444,19 +484,31 @@ export class SettingsController {
       ORDER BY device_id ASC, day_local ASC
       LIMIT $${p++}
     `;
-    params.push(limit + 1);
+    params.push(pageSize + 1);
+
+    const countRes = await this.repo.getPool().query(
+      `
+        SELECT COUNT(1)::int AS total_count
+        FROM ${this.repo.deviceSettingsDailyTable}
+        WHERE tenant_id = $1
+          AND day_local >= $2::date
+          AND day_local <= $3::date
+      `,
+      [tenantId, dateFrom, dateTo],
+    );
+    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
 
     const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > limit;
-    const rows = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const hasMore = res.rows.length > pageSize;
+    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     const next =
-      hasMore && rows.length > 0
+      hasMore && data.length > 0
         ? encodeCursor({
             sort_key: null,
-            id: `${rows[rows.length - 1].device_id}|${rows[rows.length - 1].day_local}`,
+            id: `${data[data.length - 1].device_id}|${data[data.length - 1].day_local}`,
           })
         : null;
-    return { items: rows, next_cursor: next, has_more: hasMore };
+    return { data, total_count: totalCount, next_cursor: next };
   }
 
   @Get('tenants/:tenant_id/devices/:device_id/users/:user_key/settings')
@@ -464,11 +516,11 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
     },
   })
   async getUserSettingsOnDevice(
@@ -492,7 +544,7 @@ export class SettingsController {
         LIMIT 1
       `;
       const res = await this.repo.getPool().query(sql, [tenantId, deviceId, userKey]);
-      return { items: res.rows, next_cursor: null, has_more: false };
+      return { data: res.rows, total_count: res.rows.length, next_cursor: null };
     }
     const where: string[] = ['tenant_id = $1', 'device_id = $2', 'user_key = $3'];
     const params: any[] = [tenantId, deviceId, userKey];
@@ -512,7 +564,7 @@ export class SettingsController {
       ORDER BY day_local ASC
     `;
     const res = await this.repo.getPool().query(sql, params);
-    return { items: res.rows, next_cursor: null, has_more: false };
+    return { data: res.rows, total_count: res.rows.length, next_cursor: null };
   }
 
   @Get('tenants/:tenant_id/users/:user_key/settings')
@@ -520,11 +572,11 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
     },
   })
   async getUserSettingsAcrossDevices(
@@ -544,7 +596,7 @@ export class SettingsController {
         ORDER BY device_id ASC, day_local DESC, observed_at_utc DESC NULLS LAST
       `;
       const res = await this.repo.getPool().query(sql, [tenantId, userKey]);
-      return { items: res.rows, next_cursor: null, has_more: false };
+      return { data: res.rows, total_count: res.rows.length, next_cursor: null };
     }
     const sql = `
       SELECT *
@@ -553,7 +605,7 @@ export class SettingsController {
       ORDER BY day_local ASC, device_id ASC
     `;
     const res = await this.repo.getPool().query(sql, [tenantId, userKey]);
-    return { items: res.rows, next_cursor: null, has_more: false };
+    return { data: res.rows, total_count: res.rows.length, next_cursor: null };
   }
 
   @Get('tenants/:tenant_id/users/settings/latest')
@@ -561,21 +613,22 @@ export class SettingsController {
     schema: {
       type: 'object',
       properties: {
-        items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        total_count: { type: 'number' },
         next_cursor: { type: 'string', nullable: true },
-        has_more: { type: 'boolean' },
       },
-      required: ['items', 'next_cursor', 'has_more'],
+      required: ['data', 'total_count', 'next_cursor'],
     },
   })
   async getUsersLatestSettings(
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
     const c = decodeCursor(cursor);
     const userCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
@@ -594,15 +647,23 @@ export class SettingsController {
       ORDER BY user_key ASC, device_id ASC, day_local DESC, observed_at_utc DESC NULLS LAST
       LIMIT $${p++}
     `;
-    params.push(limit + 1);
+    params.push(pageSize + 1);
+
+    const countRes = await this.repo
+      .getPool()
+      .query(
+        `SELECT COUNT(DISTINCT user_key)::int AS total_count FROM ${this.repo.userSettingsDailyTable} WHERE tenant_id = $1`,
+        [tenantId],
+      );
+    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
 
     const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > limit;
-    const items = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const hasMore = res.rows.length > pageSize;
+    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     const nextCursor =
-      hasMore && items.length > 0
-        ? encodeCursor({ sort_key: null, id: items[items.length - 1].user_key })
+      hasMore && data.length > 0
+        ? encodeCursor({ sort_key: null, id: data[data.length - 1].user_key })
         : null;
-    return { items, next_cursor: nextCursor, has_more: hasMore };
+    return { data, total_count: totalCount, next_cursor: nextCursor };
   }
 }

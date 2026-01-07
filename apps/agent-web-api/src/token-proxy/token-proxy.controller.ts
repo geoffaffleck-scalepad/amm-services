@@ -3,13 +3,14 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Post,
   Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -22,7 +23,7 @@ import { EnvService } from '../env/env.service';
 @ApiTags('enrollment-tokens')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller()
+@Controller('v1')
 export class TokenProxyController {
   constructor(
     private readonly proxy: TokenProxyService,
@@ -51,7 +52,7 @@ export class TokenProxyController {
 
   @Roles('partner_editor')
   @Post('enrollment-tokens')
-  @ApiOkResponse({
+  @ApiCreatedResponse({
     schema: {
       type: 'object',
       additionalProperties: true,
@@ -121,13 +122,8 @@ export class TokenProxyController {
 
   @Roles('partner_editor')
   @Delete('enrollment-tokens/:token_id')
-  @ApiOkResponse({
-    schema: {
-      type: 'object',
-      additionalProperties: true,
-      description: 'Proxied response body from ingestion API.',
-    },
-  })
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Enrollment token revoked.' })
   async revoke(@Req() req: Request, @Res() res: Response, @Param('token_id') tokenId: string) {
     const bearer = (req.header('authorization') ?? '').split(' ')[1];
     const requestId = (req as any).requestId ?? req.header(REQUEST_ID_HEADER) ?? undefined;

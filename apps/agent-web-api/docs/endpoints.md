@@ -12,15 +12,18 @@ It is written to be copy/pasted into the webapp repository to build the UI.
 - Browser / production: **must be HTTPS**. If the UI is served over HTTPS, calling an `http://...` API is blocked by browsers as mixed-content.
   - Preferred: put an HTTPS edge in front (API Gateway or CloudFront) and use that `https://...` base URL.
   - Best UX: route `/v1/*` through the same CloudFront distribution that serves the UI, then the webapp can call a same-origin relative URL like `/v1/auth/login` (no mixed-content, no CORS complexity).
-- All API routes are under: `/v1/...`
-- Swagger/OpenAPI UI: `GET /docs` (public)
-- OpenAPI JSON (for codegen / UI scaffolding): `GET /docs-json` (public)
+- Public API routes are under: `/v1/...`
+- Internal API routes are under: `/internal/v1/...`
+- Swagger/OpenAPI UI (public surface): `GET /docs`
+- OpenAPI JSON (public surface): `GET /docs-json`
+- Swagger/OpenAPI UI (internal surface, auth required): `GET /internal/docs`
+- OpenAPI JSON (internal surface, auth required): `GET /internal/docs-json`
 
 ### Request IDs
 
 - Request header: `x-request-id` (optional)
 - If not provided, the API generates one and returns it on every response as `x-request-id`.
-- Error bodies also include `request_id`.
+- Correlate errors via the `x-request-id` response header (error bodies follow the platform `errors[]` contract).
 
 ### Auth
 
@@ -53,10 +56,10 @@ Role enforcement rules:
 All protected routes require:
 
 ```
-Authorization: Bearer <id_token>
+Authorization: Bearer <access_token>
 ```
 
-The UI should use the **Cognito ID token** as the bearer token.
+This API accepts Cognito JWTs and prefers **access tokens** for public API standards compliance.
 
 ### Pagination
 
@@ -64,15 +67,16 @@ List endpoints use a consistent envelope:
 
 ```json
 {
-  "items": [],
-  "next_cursor": "base64url...",
-  "has_more": true
+  "data": [],
+  "total_count": 123,
+  "next_cursor": "v1...."
 }
 ```
 
-- `limit` default: `50`
-- `limit` max: `200`
-- `cursor` is an opaque `base64url` string; treat it as a blob.
+- Request params:
+  - `page_size` default: `50`
+  - `page_size` max: `200`
+  - `cursor` is an opaque token; treat it as a blob.
 
 ### Error contract
 
@@ -80,11 +84,13 @@ All errors use this shape:
 
 ```json
 {
-  "error": "validation_error|unauthenticated|unauthorized|not_found|conflict|service_unavailable|internal_error",
-  "message": "Human readable summary",
-  "details": {},
-  "request_id": "uuid",
-  "path": "/v1/..."
+  "errors": [
+    {
+      "code": "VALIDATION_ERROR",
+      "title": "Validation error",
+      "detail": "Human readable summary"
+    }
+  ]
 }
 ```
 
@@ -96,7 +102,7 @@ Set your base URL:
 API_BASE="http://<alb_dns_name>"
 ```
 
-### 1.1 Log in (Cognito) and capture `id_token`
+### 1.1 Log in (Cognito) and capture `access_token`
 
 ```bash
 curl -sS -H 'content-type: application/json' \
@@ -108,7 +114,7 @@ Expected outcomes:
 
 - **Tokens returned**:
   - `type: "tokens"`
-  - copy `tokens.id_token` into your UI auth store
+  - copy `tokens.access_token` into your auth store (recommended)
 - **Challenge returned** (NEW_PASSWORD_REQUIRED / MFA):
   - `type: "challenge"`
   - call `/v1/auth/respond` with `{ challenge_name, session, ... }`
@@ -116,10 +122,10 @@ Expected outcomes:
 ### 1.2 Call a protected endpoint
 
 ```bash
-ID_TOKEN="..."
-AUTH="Authorization: Bearer ${ID_TOKEN}"
+ACCESS_TOKEN="..."
+AUTH="Authorization: Bearer ${ACCESS_TOKEN}"
 
-curl -sS -H "$AUTH" "${API_BASE}/v1/application-catalog?limit=10"
+curl -sS -H "$AUTH" "${API_BASE}/v1/application-catalog?page_size=10"
 ```
 
 If you see `401 unauthenticated` with “User not provisioned”, you need a `partner_users` row for this user’s `sub`.
@@ -129,22 +135,22 @@ If you see `401 unauthenticated` with “User not provisioned”, you need a `pa
 1) Partners (platform admins see all; partner users see their one):
 
 ```bash
-curl -sS -H "$AUTH" "${API_BASE}/v1/partners?limit=50"
+curl -sS -H "$AUTH" "${API_BASE}/internal/v1/partners?page_size=50"
 ```
 
 2) Tenants for a partner:
 
 ```bash
 PARTNER_ID="..."
-curl -sS -H "$AUTH" "${API_BASE}/v1/partners/${PARTNER_ID}/tenants?limit=50"
+curl -sS -H "$AUTH" "${API_BASE}/internal/v1/partners/${PARTNER_ID}/tenants?page_size=50"
 ```
 
 3) Tenant detail + devices:
 
 ```bash
 TENANT_ID="..."
-curl -sS -H "$AUTH" "${API_BASE}/v1/tenants/${TENANT_ID}"
-curl -sS -H "$AUTH" "${API_BASE}/v1/tenants/${TENANT_ID}/devices?limit=50"
+curl -sS -H "$AUTH" "${API_BASE}/internal/v1/tenants/${TENANT_ID}"
+curl -sS -H "$AUTH" "${API_BASE}/internal/v1/tenants/${TENANT_ID}/devices?page_size=50"
 ```
 
 4) Agent downloads (logged-in UI):
@@ -267,117 +273,117 @@ Body:
 
 All endpoints below require:
 
-- `Authorization: Bearer <id_token>`
+- `Authorization: Bearer <access_token>`
 - the user’s `sub` to exist in `partner_users`
 
 ### 3.1 Org management (`org`)
 
 #### Partners
 
-- `POST /v1/partners` (**platform_admin only**)
+- `POST /internal/v1/partners` (**platform_admin only**)
   - body: `{ name, status? }`
-- `GET /v1/partners` (any authenticated role; partner-scoped unless platform)
-  - query: `status?`, `q?`, `limit?`, `cursor?`
-- `GET /v1/partners/:partner_id` (in-scope)
-- `PATCH /v1/partners/:partner_id`
+- `GET /internal/v1/partners` (any authenticated role; partner-scoped unless platform)
+  - query: `status?`, `q?`, `page_size?`, `cursor?`
+- `GET /internal/v1/partners/:partner_id` (in-scope)
+- `PATCH /internal/v1/partners/:partner_id`
   - platform_admin: allowed
   - partner_admin: allowed for their own partner
 
 #### Tenants
 
-- `POST /v1/partners/:partner_id/tenants` (**partner_editor+**)
+- `POST /internal/v1/partners/:partner_id/tenants` (**partner_editor+**)
   - body: `{ name, status?, config? }`
-- `GET /v1/partners/:partner_id/tenants` (in-scope)
-  - query: `status?`, `q?`, `limit?`, `cursor?`
-- `GET /v1/tenants/:tenant_id` (in-scope)
-- `PATCH /v1/tenants/:tenant_id` (**partner_editor+**)
+- `GET /internal/v1/partners/:partner_id/tenants` (in-scope)
+  - query: `status?`, `q?`, `page_size?`, `cursor?`
+- `GET /internal/v1/tenants/:tenant_id` (in-scope)
+- `PATCH /internal/v1/tenants/:tenant_id` (**partner_editor+**)
 
 #### Departments
 
-- `POST /v1/tenants/:tenant_id/departments` (**partner_editor+**)
+- `POST /internal/v1/tenants/:tenant_id/departments` (**partner_editor+**)
   - body: `{ name, description? }`
-- `GET /v1/tenants/:tenant_id/departments` (in-scope)
-- `PATCH /v1/tenants/:tenant_id/departments/:department_id` (**partner_editor+**)
-- `DELETE /v1/tenants/:tenant_id/departments/:department_id` (**partner_editor+**)
+- `GET /internal/v1/tenants/:tenant_id/departments` (in-scope)
+- `PATCH /internal/v1/tenants/:tenant_id/departments/:department_id` (**partner_editor+**)
+- `DELETE /internal/v1/tenants/:tenant_id/departments/:department_id` (**partner_editor+**)
 
 ### 3.2 Directory (`directory`)
 
 #### Users
 
-- `GET /v1/tenants/:tenant_id/users` (in-scope)
-  - query: `department_id?`, `q?`, `limit?`, `cursor?`
-- `PATCH /v1/tenants/:tenant_id/users/:user_key` (**partner_editor+**)
+- `GET /internal/v1/tenants/:tenant_id/users` (in-scope)
+  - query: `department_id?`, `q?`, `page_size?`, `cursor?`
+- `PATCH /internal/v1/tenants/:tenant_id/users/:user_key` (**partner_editor+**)
   - body: `{ department_id, username? }`
-- `POST /v1/tenants/:tenant_id/users/bulk-department-assign` (**partner_editor+**)
+- `POST /internal/v1/tenants/:tenant_id/users/bulk-department-assign` (**partner_editor+**)
   - body: `{ department_id, user_keys: [] }`
 
 ### 3.3 Devices (`devices`)
 
-- `GET /v1/tenants/:tenant_id/devices` (in-scope)
-  - query filters: `status?`, `os?`, `os_family?`, `agent_version?`, `last_seen_from_utc?`, `last_seen_to_utc?`, `limit?`, `cursor?`
-- `GET /v1/tenants/:tenant_id/devices/:device_id` (in-scope)
+- `GET /internal/v1/tenants/:tenant_id/devices` (in-scope)
+  - query filters: `status?`, `os?`, `os_family?`, `agent_version?`, `last_seen_from_utc?`, `last_seen_to_utc?`, `page_size?`, `cursor?`
+- `GET /internal/v1/tenants/:tenant_id/devices/:device_id` (in-scope)
 
 ### 3.3.1 Installed software (`installed-software`)
 
 Tenant-scoped read-only view backed by `installed_software_device_apps`.
 
-- `GET /v1/tenants/:tenant_id/devices/installed-software/apps` (in-scope)
-  - query filters: `device_id?`, `app_key?`, `status?`, `limit?`, `cursor?`
+- `GET /internal/v1/tenants/:tenant_id/devices/installed-software/apps` (in-scope)
+  - query filters: `device_id?`, `app_key?`, `status?`, `page_size?`, `cursor?`
 
 ### 3.4 Settings / evidence (`settings`)
 
 #### Device information (snapshot + history)
 
-- `GET /v1/tenants/:tenant_id/devices/information`
+- `GET /internal/v1/tenants/:tenant_id/devices/information`
   - returns latest information row per device (paginated)
-- `GET /v1/tenants/:tenant_id/devices/:device_id/information`
+- `GET /internal/v1/tenants/:tenant_id/devices/:device_id/information`
   - returns latest information row for one device
-- `GET /v1/tenants/:tenant_id/devices/:device_id/information/history`
+- `GET /internal/v1/tenants/:tenant_id/devices/:device_id/information/history`
   - query: `updated_from_utc?`, `updated_to_utc?`
   - returns all matching rows (not paginated)
-- `GET /v1/tenants/:tenant_id/devices/information/history`
-  - query: `updated_from_utc` (required), `updated_to_utc` (required), `limit?`, `cursor?`
+- `GET /internal/v1/tenants/:tenant_id/devices/information/history`
+  - query: `updated_from_utc` (required), `updated_to_utc` (required), `page_size?`, `cursor?`
   - returns tenant-wide history (paginated)
 
 #### Device settings (latest + history)
 
-- `GET /v1/tenants/:tenant_id/devices/:device_id/settings`
+- `GET /internal/v1/tenants/:tenant_id/devices/:device_id/settings`
   - returns latest daily row (default: latest)
-- `GET /v1/tenants/:tenant_id/devices/:device_id/settings/history`
+- `GET /internal/v1/tenants/:tenant_id/devices/:device_id/settings/history`
   - query: `date_from?`, `date_to?`
   - returns time-series rows
 
 #### Tenant-wide device settings
 
-- `GET /v1/tenants/:tenant_id/devices/settings`
+- `GET /internal/v1/tenants/:tenant_id/devices/settings`
   - returns latest settings row per device (paginated)
-  - query: `disk_encryption?`, `firewall?`, `limit?`, `cursor?`
-- `GET /v1/tenants/:tenant_id/devices/settings/latest`
+  - query: `disk_encryption?`, `firewall?`, `page_size?`, `cursor?`
+- `GET /internal/v1/tenants/:tenant_id/devices/settings/latest`
   - deprecated alias for the route above
-- `GET /v1/tenants/:tenant_id/devices/settings/history`
-  - query: `date_from` (required), `date_to` (required), `limit?`, `cursor?`
+- `GET /internal/v1/tenants/:tenant_id/devices/settings/history`
+  - query: `date_from` (required), `date_to` (required), `page_size?`, `cursor?`
   - returns tenant-wide settings history (paginated)
 
 #### User settings (existing behavior)
 
-- `GET /v1/tenants/:tenant_id/devices/:device_id/users/:user_key/settings`
+- `GET /internal/v1/tenants/:tenant_id/devices/:device_id/users/:user_key/settings`
   - query: `latest=true` (optional), or `date_from`/`date_to`
-- `GET /v1/tenants/:tenant_id/users/:user_key/settings`
+- `GET /internal/v1/tenants/:tenant_id/users/:user_key/settings`
   - query: `latest=true` (optional)
-- `GET /v1/tenants/:tenant_id/users/settings/latest`
+- `GET /internal/v1/tenants/:tenant_id/users/settings/latest`
 
 ### 3.5 Reports (`reports`) – aggregated only
 
 Reporting endpoints never return user identifiers.
 
-- `GET /v1/tenants/:tenant_id/reports/app-activity`
-  - query: `date_from`, `date_to`, `department_id?`, `group_by?`, `sort_by?`, `limit?`, `cursor?`
-- `GET /v1/tenants/:tenant_id/reports/web-activity`
+- `GET /internal/v1/tenants/:tenant_id/reports/app-activity`
+  - query: `date_from`, `date_to`, `department_id?`, `group_by?`, `sort_by?`, `page_size?`, `cursor?`
+- `GET /internal/v1/tenants/:tenant_id/reports/web-activity`
   - query: same as above
-- `GET /v1/tenants/:tenant_id/reports/departments/usage`
+- `GET /internal/v1/tenants/:tenant_id/reports/departments/usage`
   - query: `date_from`, `date_to`
-- `GET /v1/tenants/:tenant_id/reports/web-activity/unmapped-domains`
-  - query: `date_from`, `date_to`, `limit?`
+- `GET /internal/v1/tenants/:tenant_id/reports/web-activity/unmapped-domains`
+  - query: `date_from`, `date_to`, `page_size?`, `cursor?`
 
 Scope behavior:
 
@@ -395,7 +401,7 @@ Privacy:
 ### 3.6 Global application catalog (`catalog`) – read-only
 
 - `GET /v1/application-catalog`
-  - query: `q?`, `type?`, `vendor?`, `category?`, `limit?`, `cursor?`
+  - query: `q?`, `type?`, `vendor?`, `category?`, `page_size?`, `cursor?`
 - `GET /v1/application-catalog/:application_id`
 
 ### 3.7 Enrollment token proxy (`enrollment-tokens`)
@@ -414,7 +420,7 @@ These proxy to the ingestion API server-to-server.
 
 Admin-only troubleshooting endpoints (do not use for app logic).
 
-- `GET /v1/debug/db` (**Bearer token required**)
+- `GET /internal/v1/debug/db` (**Bearer token required**)
   - runs `SELECT 1` and returns the connected `host` + `database` (never returns credentials)
   - if the JWT includes `cognito:groups`, the caller must be in `partner_admin` or `platform_admin`
   - if groups are absent, any valid Cognito JWT can call this endpoint (dev ergonomics; helps diagnose DB bootstrap issues)
@@ -432,7 +438,7 @@ Source of truth: `agent/releases.json` from the configured CDN URL (`AGENT_RELEA
   - query: `platform?=windows|macos`, `arch?=arm64|x86_64` (macOS only), `channel?=stable`
   - `version` is like `1.8.3` (no leading `v`)
 - `GET /v1/agent/releases`
-  - query: `platform?=windows|macos`, `arch?=arm64|x86_64` (macOS only), `channel?=stable`, `limit?`, `cursor?`
+  - query: `platform?=windows|macos`, `arch?=arm64|x86_64` (macOS only), `channel?=stable`, `page_size?`, `cursor?`
   - returns a paginated list (newest versions first)
 - `GET /v1/agent/downloads/latest`
   - query: `platform=windows|macos` (required), `arch?=arm64|x86_64` (required for macOS; defaults to `arm64`), `channel?=stable`
@@ -448,7 +454,7 @@ Source of truth: `agent/releases.json` from the configured CDN URL (`AGENT_RELEA
 
 ### Token storage
 
-- Store `tokens.id_token` in memory (or secure storage) and send it as the bearer token.
+- Store `tokens.access_token` in memory (or secure storage) and send it as the bearer token.
 - Use `refresh_token` to obtain new tokens with `/v1/auth/refresh`.
 
 ### Handling challenges

@@ -30,10 +30,26 @@ export class AuthService {
     try {
       const verified = await jwtVerify(token, this.jwks, {
         issuer: this.issuer,
-        audience: this.audience,
       });
       payload = verified.payload;
     } catch {
+      throw new UnauthorizedException('Invalid token');
+    }
+
+    const tokenUse = typeof payload?.token_use === 'string' ? payload.token_use : null;
+    if (tokenUse === 'id') {
+      // ID tokens use `aud` for the app client ID.
+      if (payload?.aud !== this.audience) {
+        throw new UnauthorizedException('Invalid token');
+      }
+    } else if (tokenUse === 'access') {
+      // Cognito access tokens commonly use `client_id` rather than `aud`.
+      const clientId = typeof payload?.client_id === 'string' ? payload.client_id : null;
+      const aud = typeof payload?.aud === 'string' ? payload.aud : null;
+      if (clientId !== this.audience && aud !== this.audience) {
+        throw new UnauthorizedException('Invalid token');
+      }
+    } else {
       throw new UnauthorizedException('Invalid token');
     }
 

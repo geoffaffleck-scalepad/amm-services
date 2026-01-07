@@ -37,6 +37,7 @@ describe('EnvService', () => {
         COGNITO_ISSUER: 'https://cognito-idp.us-east-2.amazonaws.com/us-east-2_TEST',
         COGNITO_AUDIENCE: 'test-client-id',
         INGESTION_API_BASE_URL: 'https://example.execute-api.us-east-2.amazonaws.com',
+        PAGINATION_CURSOR_SECRET: 'test-secret-please-change-me',
       },
       () => new EnvService(),
     );
@@ -56,6 +57,7 @@ describe('EnvService', () => {
         COGNITO_ISSUER: 'https://cognito-idp.us-east-2.amazonaws.com/us-east-2_TEST',
         COGNITO_AUDIENCE: 'test-client-id',
         INGESTION_API_BASE_URL: 'https://example.execute-api.us-east-2.amazonaws.com',
+        PAGINATION_CURSOR_SECRET: 'test-secret-please-change-me',
       },
       () => new EnvService(),
     );
@@ -79,6 +81,7 @@ describe('EnvService', () => {
         COGNITO_ISSUER: 'https://cognito-idp.us-east-2.amazonaws.com/us-east-2_TEST',
         COGNITO_AUDIENCE: 'test-client-id',
         INGESTION_API_BASE_URL: 'https://example.execute-api.us-east-2.amazonaws.com',
+        PAGINATION_CURSOR_SECRET: 'test-secret-please-change-me',
       },
       () => new EnvService(),
     );

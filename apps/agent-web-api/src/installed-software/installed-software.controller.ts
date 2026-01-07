@@ -7,6 +7,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { ScopeService } from '../auth/scope.service';
 import type { AuthUser } from '../auth/types';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { parsePageSize } from '../shared/pagination-query';
 import { InstalledSoftwareRepository } from './installed-software.repository';
 import { InstalledSoftwareDeviceAppsListResponseDto } from './responses.dto';
 
@@ -33,7 +34,7 @@ function parseInstalledSoftwareCursor(cursor?: string): InstalledSoftwareCursor 
 @ApiTags('installed-software')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller()
+@Controller('internal/v1')
 export class InstalledSoftwareController {
   constructor(
     private readonly scope: ScopeService,
@@ -48,28 +49,43 @@ export class InstalledSoftwareController {
     @Query('device_id') deviceId?: string,
     @Query('app_key') appKey?: string,
     @Query('status') status?: string,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
 
-    const where: string[] = ['tenant_id = $1'];
-    const params: any[] = [tenantId];
+    const baseWhere: string[] = ['tenant_id = $1'];
+    const baseParams: any[] = [tenantId];
     let p = 2;
 
     if (deviceId) {
-      where.push(`device_id = $${p++}`);
-      params.push(deviceId);
+      baseWhere.push(`device_id = $${p++}`);
+      baseParams.push(deviceId);
     }
     if (appKey) {
-      where.push(`app_key = $${p++}`);
-      params.push(appKey);
+      baseWhere.push(`app_key = $${p++}`);
+      baseParams.push(appKey);
     }
     if (status) {
-      where.push(`status = $${p++}`);
-      params.push(status);
+      baseWhere.push(`status = $${p++}`);
+      baseParams.push(status);
     }
+
+    const countRes = await this.repo.getPool().query(
+      `
+        SELECT COUNT(1)::int AS total_count
+        FROM ${this.repo.installedSoftwareDeviceAppsTable}
+        WHERE ${baseWhere.join(' AND ')}
+      `,
+      baseParams,
+    );
+    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
+
+    const where: string[] = [...baseWhere];
+    const params: any[] = [...baseParams];
+    p = params.length + 1;
 
     const c = parseInstalledSoftwareCursor(cursor);
     if (c) {
@@ -111,24 +127,23 @@ export class InstalledSoftwareController {
       ORDER BY last_seen_epoch_ms DESC, device_id ASC, app_key ASC
       LIMIT $${p++}
     `;
-    params.push(limit + 1);
+    params.push(pageSize + 1);
 
     const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > limit;
-    const items = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const hasMore = res.rows.length > pageSize;
+    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     const nextCursor =
-      hasMore && items.length > 0
+      hasMore && data.length > 0
         ? encodeCursor({
             sort_key: {
-              last_seen_epoch_ms: Number(items[items.length - 1].last_seen_epoch_ms),
-              device_id: String(items[items.length - 1].device_id),
-              app_key: String(items[items.length - 1].app_key ?? ''),
+              last_seen_epoch_ms: Number(data[data.length - 1].last_seen_epoch_ms),
+              device_id: String(data[data.length - 1].device_id),
+              app_key: String(data[data.length - 1].app_key ?? ''),
             },
-            id: `${items[items.length - 1].device_id}:${items[items.length - 1].app_key ?? ''}`,
+            id: `${data[data.length - 1].device_id}:${data[data.length - 1].app_key ?? ''}`,
           })
         : null;
 
-    return { items, next_cursor: nextCursor, has_more: hasMore };
+    return { data, total_count: totalCount, next_cursor: nextCursor };
   }
 }
-

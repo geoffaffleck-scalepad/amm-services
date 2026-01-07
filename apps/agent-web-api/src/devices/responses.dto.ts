@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-import { PaginatedResponseDto } from '../shared/envelopes.dto';
+import { CursorPaginatedResponseDto } from '../shared/envelopes.dto';
 
 export class DeviceDto {
   @ApiProperty()
@@ -79,7 +79,7 @@ export class DeviceDto {
   status!: string | null;
 }
 
-export class DevicesListResponseDto extends PaginatedResponseDto {
+export class DevicesListResponseDto extends CursorPaginatedResponseDto {
   @ApiProperty({ type: [DeviceDto] })
-  items!: DeviceDto[];
+  data!: DeviceDto[];
 }

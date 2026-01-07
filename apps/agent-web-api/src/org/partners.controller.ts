@@ -17,6 +17,7 @@ import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/types';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { parsePageSize } from '../shared/pagination-query';
 import { OrgRepository } from './org.repository';
 import { CreatePartnerDto, UpdatePartnerDto } from './dto';
 import { randomUUID } from 'crypto';
@@ -25,7 +26,7 @@ import { PartnerDto, PartnersListResponseDto } from './responses.dto';
 @ApiTags('org')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('partners')
+@Controller('internal/v1/partners')
 export class PartnersController {
   constructor(private readonly org: OrgRepository) {}
 
@@ -51,28 +52,39 @@ export class PartnersController {
     @CurrentUser() user: AuthUser,
     @Query('status') status?: string,
     @Query('q') q?: string,
-    @Query('limit') limitRaw?: string,
+    @Query('page_size') pageSizeRaw?: string,
+    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
-    const limit = Math.min(Math.max(limitRaw ? Number(limitRaw) : 50, 1), 200);
+    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
     const c = decodeCursor(cursor);
 
-    const where: string[] = [];
-    const params: any[] = [];
+    const baseWhere: string[] = [];
+    const baseParams: any[] = [];
     let param = 1;
 
     if (status) {
-      where.push(`status = $${param++}`);
-      params.push(status);
+      baseWhere.push(`status = $${param++}`);
+      baseParams.push(status);
     }
     if (q) {
-      where.push(`name ILIKE $${param++}`);
-      params.push(`%${q}%`);
+      baseWhere.push(`name ILIKE $${param++}`);
+      baseParams.push(`%${q}%`);
     }
     if (user.role !== 'platform_admin') {
-      where.push(`id = $${param++}`);
-      params.push(user.partner_id);
+      baseWhere.push(`id = $${param++}`);
+      baseParams.push(user.partner_id);
     }
+
+    const baseWhereSql = baseWhere.length > 0 ? `WHERE ${baseWhere.join(' AND ')}` : '';
+    const countRes = await this.org
+      .getPool()
+      .query(`SELECT COUNT(1)::int AS total_count FROM ${this.org.partnersTable} ${baseWhereSql}`, baseParams);
+    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
+
+    const where: string[] = [...baseWhere];
+    const params: any[] = [...baseParams];
+    param = params.length + 1;
     if (c) {
       where.push(`(name, id) > ($${param++}, $${param++})`);
       params.push(c.sort_key, c.id);
@@ -86,17 +98,17 @@ export class PartnersController {
       ORDER BY name ASC, id ASC
       LIMIT $${param++}
     `;
-    params.push(limit + 1);
+    params.push(pageSize + 1);
 
     const res = await this.org.getPool().query(sql, params);
-    const hasMore = res.rows.length > limit;
-    const items = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const hasMore = res.rows.length > pageSize;
+    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     const nextCursor =
-      hasMore && items.length > 0
-        ? encodeCursor({ sort_key: items[items.length - 1].name, id: items[items.length - 1].id })
+      hasMore && data.length > 0
+        ? encodeCursor({ sort_key: data[data.length - 1].name, id: data[data.length - 1].id })
         : null;
 
-    return { items, next_cursor: nextCursor, has_more: hasMore };
+    return { data, total_count: totalCount, next_cursor: nextCursor };
   }
 
   @Get(':partner_id')

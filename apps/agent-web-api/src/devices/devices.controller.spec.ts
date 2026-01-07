@@ -20,18 +20,22 @@ describe('DevicesController', () => {
       undefined,
       undefined,
       undefined,
+      undefined,
       '50',
       undefined,
     );
 
-    expect(query).toHaveBeenCalledTimes(1);
-    const [sql] = query.mock.calls[0];
-    expect(sql).toContain('FROM device_information');
-    expect(sql).toContain('partner_id');
-    expect(sql).toContain('ram_total_mb');
-    expect(sql).toContain('source_upload_id');
-    expect(sql).toContain('os_family =');
-    expect(sql).not.toContain(' os =');
+    expect(query).toHaveBeenCalledTimes(2);
+    const [countSql] = query.mock.calls[0];
+    const [pageSql] = query.mock.calls[1];
+    expect(countSql).toContain('COUNT');
+    expect(countSql).toContain('FROM device_information');
+    expect(pageSql).toContain('FROM device_information');
+    expect(pageSql).toContain('partner_id');
+    expect(pageSql).toContain('ram_total_mb');
+    expect(pageSql).toContain('source_upload_id');
+    expect(pageSql).toContain('os_family =');
+    expect(pageSql).not.toContain(' os =');
   });
 
   it('queries by device_id from device_information', async () => {

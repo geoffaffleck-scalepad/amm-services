@@ -9,13 +9,13 @@ export class ApplicationCatalogItemDto {
   @ApiProperty()
   canonical_name!: string;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ nullable: true, type: String })
   type?: string | null;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ nullable: true, type: String })
   vendor?: string | null;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ nullable: true, type: String })
   category?: string | null;
 
   @ApiPropertyOptional({ type: [String], nullable: true })

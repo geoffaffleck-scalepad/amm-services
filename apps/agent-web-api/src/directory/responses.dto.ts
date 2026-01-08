@@ -6,13 +6,13 @@ export class UserDirectoryItemDto {
   @ApiProperty()
   user_key!: string;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ nullable: true, type: String })
   username!: string | null;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ nullable: true, type: Number })
   department_id!: number | null;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ nullable: true, type: String })
   department_name!: string | null;
 }
 

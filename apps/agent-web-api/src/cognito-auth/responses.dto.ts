@@ -7,7 +7,7 @@ export class CognitoTokensDto {
   @ApiProperty()
   access_token!: string;
 
-  @ApiProperty({ required: false, nullable: true })
+  @ApiProperty({ required: false, nullable: true, type: String })
   refresh_token!: string | null;
 
   @ApiProperty()
@@ -46,6 +46,7 @@ export class CognitoSignupResponseDto {
   @ApiProperty({
     required: false,
     nullable: true,
+    type: String,
     description: 'Partner ID created for this user at signup (when enabled).',
   })
   partner_id!: string | null;

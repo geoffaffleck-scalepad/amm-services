@@ -219,9 +219,21 @@ variable "log_retention_days" {
   default     = 14
 }
 
+variable "health_check_grace_period_seconds" {
+  type        = number
+  description = "ECS service health check grace period (seconds) to allow the container to start before ALB health checks count against it."
+  default     = 60
+}
+
 variable "database_url_secret_arn" {
   type        = string
   description = "Secrets Manager ARN for DATABASE_URL (required)."
+}
+
+variable "pagination_cursor_secret_arn" {
+  type        = string
+  description = "Secrets Manager ARN for PAGINATION_CURSOR_SECRET (min 16 chars) used to generate opaque pagination cursors."
+  default     = ""
 }
 
 variable "database_ssl" {

@@ -9,10 +9,10 @@ export class AgentPlatformArtifactDto {
   @ApiProperty({ example: 'application/octet-stream' })
   content_type!: string;
 
-  @ApiPropertyOptional({ nullable: true, example: 12345678 })
+  @ApiPropertyOptional({ nullable: true, type: Number, example: 12345678 })
   size_bytes!: number | null;
 
-  @ApiPropertyOptional({ nullable: true, example: 'abcdef...' })
+  @ApiPropertyOptional({ nullable: true, type: String, example: 'abcdef...' })
   sha256!: string | null;
 
   @ApiProperty({ description: 'Download URL (may later become a signed URL).' })
@@ -44,6 +44,8 @@ export class AgentReleaseDto {
 
   @ApiPropertyOptional({
     nullable: true,
+    type: String,
+    format: 'date-time',
     example: '2025-12-30T01:23:45Z',
     description: 'ISO-8601 timestamp (UTC) when published.',
   })
@@ -51,6 +53,7 @@ export class AgentReleaseDto {
 
   @ApiPropertyOptional({
     nullable: true,
+    type: String,
     example: 'https://github.com/Scalepad/scalepad-agent/releases/tag/v1.8.3',
   })
   notes_url!: string | null;
@@ -68,10 +71,14 @@ export class AgentDownloadLinksStableDto {
   @ApiProperty({ example: '0.0.1' })
   version!: string;
 
-  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.example.com/agent/windows/0.0.1/ScalepadAgent-0.0.1.msi' })
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    example: 'https://cdn.example.com/agent/windows/0.0.1/ScalepadAgent-0.0.1.msi',
+  })
   windows!: string | null;
 
-  @ApiPropertyOptional({ nullable: true, example: 462848 })
+  @ApiPropertyOptional({ nullable: true, type: Number, example: 462848 })
   windows_size_bytes!: number | null;
 
   @ApiProperty({
@@ -94,7 +101,7 @@ export class AgentDownloadLinksLatestDto {
   @ApiProperty({ example: 'https://cdn.example.com/agent/windows/latest/ScalepadAgent.msi' })
   windows!: string;
 
-  @ApiPropertyOptional({ nullable: true, example: 462848 })
+  @ApiPropertyOptional({ nullable: true, type: Number, example: 462848 })
   windows_size_bytes!: number | null;
 
   @ApiProperty({

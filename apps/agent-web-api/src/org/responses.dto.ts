@@ -50,7 +50,7 @@ export class DepartmentDto {
   @ApiProperty()
   name!: string;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ nullable: true, type: String })
   description?: string | null;
 }
 

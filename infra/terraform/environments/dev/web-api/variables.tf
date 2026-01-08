@@ -295,6 +295,12 @@ variable "database_url_secret_arn" {
   description = "Secrets Manager secret ARN containing either a DATABASE_URL string, or an AWS RDS-managed JSON secret (engine/host/username/password/dbname/port)."
 }
 
+variable "pagination_cursor_secret_arn" {
+  type        = string
+  description = "Secrets Manager secret ARN containing the PAGINATION_CURSOR_SECRET (min 16 chars) used to generate opaque pagination cursors."
+  default     = ""
+}
+
 variable "database_ssl" {
   type        = bool
   description = "Whether to set DATABASE_SSL=true."

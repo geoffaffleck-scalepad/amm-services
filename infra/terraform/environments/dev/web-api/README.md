@@ -62,6 +62,7 @@ By default this stack provisions a Cognito user pool and app client and wires th
 
 - `COGNITO_ISSUER`
 - `COGNITO_AUDIENCE`
+- `PAGINATION_CURSOR_SECRET` (required for opaque cursor pagination; configure via `pagination_cursor_secret_arn` and ensure it is at least 16 chars)
 
 Outputs include `cognito_user_pool_id`, `cognito_app_client_id`, `cognito_issuer`, and `cognito_audience`.
 

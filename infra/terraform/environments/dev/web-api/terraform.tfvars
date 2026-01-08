@@ -80,3 +80,5 @@ agent_downloads_s3_bucket_names = ["scalepad-agent-downloads"]
 
 # Agent downloads (manifest-backed)
 agent_releases_manifest_url = "https://d3udub881p1r5.cloudfront.net/agent/releases.json"
+
+pagination_cursor_secret_arn = "arn:aws:secretsmanager:us-east-2:851307004142:secret:pagination_cursor_secret_dev-rjGX05"

@@ -246,9 +246,14 @@ resource "aws_ecs_task_definition" "api" {
         ] : [],
         var.agent_download_base_url != "" ? [{ name = "AGENT_DOWNLOAD_BASE_URL", value = var.agent_download_base_url }] : [],
       )
-      secrets = [
-        { name = "DATABASE_URL", valueFrom = var.database_url_secret_arn }
-      ]
+      secrets = concat(
+        [
+          { name = "DATABASE_URL", valueFrom = var.database_url_secret_arn }
+        ],
+        var.pagination_cursor_secret_arn != "" ? [
+          { name = "PAGINATION_CURSOR_SECRET", valueFrom = var.pagination_cursor_secret_arn }
+        ] : [],
+      )
       logConfiguration = {
         logDriver = "awslogs"
         options = {
@@ -262,11 +267,12 @@ resource "aws_ecs_task_definition" "api" {
 }
 
 resource "aws_ecs_service" "api" {
-  name            = "${local.app_name}-svc"
-  cluster         = aws_ecs_cluster.this.id
-  task_definition = aws_ecs_task_definition.api.arn
-  desired_count   = var.desired_count
-  launch_type     = "FARGATE"
+  name                              = "${local.app_name}-svc"
+  cluster                           = aws_ecs_cluster.this.id
+  task_definition                   = aws_ecs_task_definition.api.arn
+  desired_count                     = var.desired_count
+  launch_type                       = "FARGATE"
+  health_check_grace_period_seconds = var.health_check_grace_period_seconds
 
   network_configuration {
     subnets          = var.private_subnet_ids

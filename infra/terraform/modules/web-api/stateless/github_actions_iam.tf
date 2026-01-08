@@ -228,6 +228,9 @@ data "aws_iam_policy_document" "github_actions_deploy" {
     effect = "Allow"
     actions = [
       "s3:PutObject",
+      # Required for `aws lambda update-function-code` when using `--s3-object-version`.
+      "s3:GetObject",
+      "s3:GetObjectVersion",
     ]
     resources = [
       "arn:aws:s3:::scalepad-agent-api-lambda-artifacts-*-${var.aws_region}/agent-api/*/agent_api.zip",

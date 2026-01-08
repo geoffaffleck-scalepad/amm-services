@@ -73,11 +73,12 @@ module "stateless" {
   memory               = var.memory
   log_retention_days   = var.log_retention_days
 
-  database_url_secret_arn = var.database_url_secret_arn
-  database_ssl            = var.database_ssl
-  db_host                 = var.db_host
-  db_name                 = var.db_name
-  db_port                 = var.db_port
+  database_url_secret_arn      = var.database_url_secret_arn
+  pagination_cursor_secret_arn = var.pagination_cursor_secret_arn
+  database_ssl                 = var.database_ssl
+  db_host                      = var.db_host
+  db_name                      = var.db_name
+  db_port                      = var.db_port
 
   privacy_min_group_threshold = var.privacy_min_group_threshold
   ingestion_api_base_url      = var.ingestion_api_base_url

@@ -655,7 +655,6 @@ def _handle_delete(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
     """DELETE /v1/enrollment-tokens/{token_id}"""
 
     with get_connection() as conn, conn.cursor() as cur:
-        now = datetime.now(timezone.utc)
         cur.execute(
             """
             SELECT tenant_id, partner_id

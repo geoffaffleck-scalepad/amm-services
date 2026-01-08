@@ -358,8 +358,6 @@ Tenant-scoped read-only view backed by `installed_software_device_apps`.
 - `GET /internal/v1/tenants/:tenant_id/devices/settings`
   - returns latest settings row per device (paginated)
   - query: `disk_encryption?`, `firewall?`, `page_size?`, `cursor?`
-- `GET /internal/v1/tenants/:tenant_id/devices/settings/latest`
-  - deprecated alias for the route above
 - `GET /internal/v1/tenants/:tenant_id/devices/settings/history`
   - query: `date_from` (required), `date_to` (required), `page_size?`, `cursor?`
   - returns tenant-wide settings history (paginated)

@@ -47,11 +47,10 @@ export class SettingsController {
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
     @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
+    const pageSize = parsePageSize({ pageSizeRaw });
     const c = decodeCursor(cursor);
     const deviceCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
@@ -138,7 +137,6 @@ export class SettingsController {
     @Query('updated_from_utc') updatedFromUtc?: string,
     @Query('updated_to_utc') updatedToUtc?: string,
     @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
@@ -146,7 +144,7 @@ export class SettingsController {
       throw new BadRequestException('updated_from_utc and updated_to_utc are required');
     }
 
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
+    const pageSize = parsePageSize({ pageSizeRaw });
     const c = decodeCursor(cursor);
     const cursorKey = typeof c?.id === 'string' ? (c.id as string) : null;
 
@@ -337,14 +335,13 @@ export class SettingsController {
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
     @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
     // example filters; pass-through as column filters if present
     @Query('disk_encryption') diskEncryption?: string,
     @Query('firewall') firewall?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
+    const pageSize = parsePageSize({ pageSizeRaw });
     const c = decodeCursor(cursor);
     const deviceCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
@@ -397,33 +394,6 @@ export class SettingsController {
         : null;
     return { data, total_count: totalCount, next_cursor: nextCursor };
   }
-
-  // Back-compat alias (older clients used /devices/settings/latest).
-  @Get('tenants/:tenant_id/devices/settings/latest')
-  @ApiOkResponse({
-    schema: {
-      type: 'object',
-      properties: {
-        data: { type: 'array', items: { type: 'object', additionalProperties: true } },
-        total_count: { type: 'number' },
-        next_cursor: { type: 'string', nullable: true },
-      },
-      required: ['data', 'total_count', 'next_cursor'],
-      description: 'Deprecated. Use /v1/tenants/:tenant_id/devices/settings.',
-    },
-  })
-  async getDevicesLatestSettingsLegacy(
-    @CurrentUser() user: AuthUser,
-    @Param('tenant_id') tenantId: string,
-    @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string,
-    @Query('cursor') cursor?: string,
-    @Query('disk_encryption') diskEncryption?: string,
-    @Query('firewall') firewall?: string,
-  ) {
-    return this.getDevicesLatestSettings(user, tenantId, pageSizeRaw, limitRaw, cursor, diskEncryption, firewall);
-  }
-
   @Get('tenants/:tenant_id/devices/settings/history')
   @ApiOkResponse({
     schema: {
@@ -444,7 +414,6 @@ export class SettingsController {
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
     @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
@@ -452,7 +421,7 @@ export class SettingsController {
       // Keep this endpoint bounded; per-device history does not require date range.
       throw new BadRequestException('date_from and date_to are required');
     }
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
+    const pageSize = parsePageSize({ pageSizeRaw });
     const c = decodeCursor(cursor);
     const cursorKey = typeof c?.id === 'string' ? (c.id as string) : null;
 
@@ -624,11 +593,10 @@ export class SettingsController {
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
     @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
+    const pageSize = parsePageSize({ pageSizeRaw });
     const c = decodeCursor(cursor);
     const userCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 

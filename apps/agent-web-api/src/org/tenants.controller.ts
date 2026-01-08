@@ -63,11 +63,10 @@ export class TenantsController {
     @Query('status') status?: string,
     @Query('q') q?: string,
     @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
     this.scope.assertPartnerInScope(user, partnerId);
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
+    const pageSize = parsePageSize({ pageSizeRaw });
     const c = decodeCursor(cursor);
 
     const baseWhere: string[] = ['partner_id = $1'];

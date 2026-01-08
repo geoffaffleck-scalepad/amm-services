@@ -53,10 +53,9 @@ export class PartnersController {
     @Query('status') status?: string,
     @Query('q') q?: string,
     @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
     @Query('cursor') cursor?: string,
   ) {
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
+    const pageSize = parsePageSize({ pageSizeRaw });
     const c = decodeCursor(cursor);
 
     const baseWhere: string[] = [];

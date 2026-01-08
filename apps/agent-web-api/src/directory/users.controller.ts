@@ -35,18 +35,17 @@ export class UsersController {
 
   @Get('tenants/:tenant_id/users')
   @ApiOkResponse({ type: UsersListResponseDto })
-  async listUsers(
-    @CurrentUser() user: AuthUser,
-    @Param('tenant_id') tenantId: string,
-    @Query('department_id') departmentIdRaw?: string,
-    @Query('q') q?: string,
-    @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
-    @Query('cursor') cursor?: string,
-  ) {
-    await this.scope.assertTenantInScope(user, tenantId);
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
-    const c = decodeCursor(cursor);
+	  async listUsers(
+	    @CurrentUser() user: AuthUser,
+	    @Param('tenant_id') tenantId: string,
+	    @Query('department_id') departmentIdRaw?: string,
+	    @Query('q') q?: string,
+	    @Query('page_size') pageSizeRaw?: string,
+	    @Query('cursor') cursor?: string,
+	  ) {
+	    await this.scope.assertTenantInScope(user, tenantId);
+	    const pageSize = parsePageSize({ pageSizeRaw });
+	    const c = decodeCursor(cursor);
     const userKeyCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
     const baseWhere: string[] = ['u.tenant_id = $1'];

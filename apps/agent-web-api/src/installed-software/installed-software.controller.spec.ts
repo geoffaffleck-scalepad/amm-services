@@ -11,16 +11,15 @@ describe('InstalledSoftwareController', () => {
 
     const controller = new InstalledSoftwareController(scope, repo);
 
-    await controller.listInstalledSoftwareDeviceApps(
-      {} as any,
-      'tenant-1',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      '50',
-      undefined,
-    );
+	    await controller.listInstalledSoftwareDeviceApps(
+	      {} as any,
+	      'tenant-1',
+	      undefined,
+	      undefined,
+	      undefined,
+	      '50',
+	      undefined,
+	    );
 
     expect(query).toHaveBeenCalledTimes(2);
     const [countSql] = query.mock.calls[0];

@@ -43,18 +43,17 @@ export class InstalledSoftwareController {
 
   @Get('tenants/:tenant_id/devices/installed-software/apps')
   @ApiOkResponse({ type: InstalledSoftwareDeviceAppsListResponseDto })
-  async listInstalledSoftwareDeviceApps(
-    @CurrentUser() user: AuthUser,
-    @Param('tenant_id') tenantId: string,
-    @Query('device_id') deviceId?: string,
-    @Query('app_key') appKey?: string,
-    @Query('status') status?: string,
-    @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
-    @Query('cursor') cursor?: string,
-  ) {
-    await this.scope.assertTenantInScope(user, tenantId);
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
+	  async listInstalledSoftwareDeviceApps(
+	    @CurrentUser() user: AuthUser,
+	    @Param('tenant_id') tenantId: string,
+	    @Query('device_id') deviceId?: string,
+	    @Query('app_key') appKey?: string,
+	    @Query('status') status?: string,
+	    @Query('page_size') pageSizeRaw?: string,
+	    @Query('cursor') cursor?: string,
+	  ) {
+	    await this.scope.assertTenantInScope(user, tenantId);
+	    const pageSize = parsePageSize({ pageSizeRaw });
 
     const baseWhere: string[] = ['tenant_id = $1'];
     const baseParams: any[] = [tenantId];

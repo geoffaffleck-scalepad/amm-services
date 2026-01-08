@@ -45,7 +45,7 @@ resource "aws_iam_role_policy" "task_execution_secrets" {
       {
         Effect   = "Allow"
         Action   = ["secretsmanager:GetSecretValue"]
-        Resource = [var.database_url_secret_arn]
+        Resource = compact([var.database_url_secret_arn, var.pagination_cursor_secret_arn])
       }
     ]
   })

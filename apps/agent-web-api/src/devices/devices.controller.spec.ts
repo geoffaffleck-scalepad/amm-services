@@ -11,19 +11,18 @@ describe('DevicesController', () => {
 
     const controller = new DevicesController(devices, scope);
 
-    await controller.listDevices(
-      {} as any,
-      'tenant-1',
-      undefined,
-      'windows',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      '50',
-      undefined,
-    );
+	    await controller.listDevices(
+	      {} as any,
+	      'tenant-1',
+	      undefined,
+	      'windows',
+	      undefined,
+	      undefined,
+	      undefined,
+	      undefined,
+	      '50',
+	      undefined,
+	    );
 
     expect(query).toHaveBeenCalledTimes(2);
     const [countSql] = query.mock.calls[0];

@@ -106,17 +106,16 @@ export class ReportsController {
 
   @Get('tenants/:tenant_id/reports/app-activity')
   @ApiOkResponse({ type: AppActivityReportResponseDto })
-  async appActivity(
-    @CurrentUser() user: AuthUser,
-    @Param('tenant_id') tenantId: string,
-    @Query() q: ReportQueryDto,
-    @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
-    @Query('cursor') cursor?: string,
-  ) {
-    await this.scope.assertTenantInScope(user, tenantId);
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
-    const threshold = this.env.get('PRIVACY_MIN_GROUP_THRESHOLD');
+	  async appActivity(
+	    @CurrentUser() user: AuthUser,
+	    @Param('tenant_id') tenantId: string,
+	    @Query() q: ReportQueryDto,
+	    @Query('page_size') pageSizeRaw?: string,
+	    @Query('cursor') cursor?: string,
+	  ) {
+	    await this.scope.assertTenantInScope(user, tenantId);
+	    const pageSize = parsePageSize({ pageSizeRaw });
+	    const threshold = this.env.get('PRIVACY_MIN_GROUP_THRESHOLD');
 
     const requestedGroupBy = q.group_by ?? 'day';
     const dateRange = q.date_from !== q.date_to;
@@ -327,17 +326,16 @@ export class ReportsController {
 
   @Get('tenants/:tenant_id/reports/web-activity')
   @ApiOkResponse({ type: WebActivityReportResponseDto })
-  async webActivity(
-    @CurrentUser() user: AuthUser,
-    @Param('tenant_id') tenantId: string,
-    @Query() q: ReportQueryDto,
-    @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
-    @Query('cursor') cursor?: string,
-  ) {
-    await this.scope.assertTenantInScope(user, tenantId);
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
-    const threshold = this.env.get('PRIVACY_MIN_GROUP_THRESHOLD');
+	  async webActivity(
+	    @CurrentUser() user: AuthUser,
+	    @Param('tenant_id') tenantId: string,
+	    @Query() q: ReportQueryDto,
+	    @Query('page_size') pageSizeRaw?: string,
+	    @Query('cursor') cursor?: string,
+	  ) {
+	    await this.scope.assertTenantInScope(user, tenantId);
+	    const pageSize = parsePageSize({ pageSizeRaw });
+	    const threshold = this.env.get('PRIVACY_MIN_GROUP_THRESHOLD');
 
     const requestedGroupBy = q.group_by ?? 'day';
     const dateRange = q.date_from !== q.date_to;
@@ -574,18 +572,17 @@ export class ReportsController {
 
   @Get('tenants/:tenant_id/reports/web-activity/unmapped-domains')
   @ApiOkResponse({ type: UnmappedDomainsResponseDto })
-  async unmappedDomains(
-    @CurrentUser() user: AuthUser,
-    @Param('tenant_id') tenantId: string,
-    @Query('date_from') dateFrom: string,
-    @Query('date_to') dateTo: string,
-    @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
-    @Query('cursor') cursor?: string,
-  ) {
-    await this.scope.assertTenantInScope(user, tenantId);
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
-    const c = decodeCursor(cursor);
+	  async unmappedDomains(
+	    @CurrentUser() user: AuthUser,
+	    @Param('tenant_id') tenantId: string,
+	    @Query('date_from') dateFrom: string,
+	    @Query('date_to') dateTo: string,
+	    @Query('page_size') pageSizeRaw?: string,
+	    @Query('cursor') cursor?: string,
+	  ) {
+	    await this.scope.assertTenantInScope(user, tenantId);
+	    const pageSize = parsePageSize({ pageSizeRaw });
+	    const c = decodeCursor(cursor);
     const cursorTotal = typeof c?.sort_key === 'number' ? (c.sort_key as number) : null;
     const cursorDomain = typeof c?.id === 'string' ? (c.id as string) : null;
 

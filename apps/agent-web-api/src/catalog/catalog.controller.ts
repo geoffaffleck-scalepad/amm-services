@@ -18,16 +18,15 @@ export class CatalogController {
 
   @Get('application-catalog')
   @ApiOkResponse({ type: ApplicationCatalogListResponseDto })
-  async listCatalog(
-    @Query('q') q?: string,
-    @Query('type') type?: string,
-    @Query('vendor') vendor?: string,
-    @Query('category') category?: string,
-    @Query('filter') filter?: Record<string, string>,
-    @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
-    @Query('cursor') cursor?: string,
-  ) {
+	  async listCatalog(
+	    @Query('q') q?: string,
+	    @Query('type') type?: string,
+	    @Query('vendor') vendor?: string,
+	    @Query('category') category?: string,
+	    @Query('filter') filter?: Record<string, string>,
+	    @Query('page_size') pageSizeRaw?: string,
+	    @Query('cursor') cursor?: string,
+	  ) {
     // Standards: prefer filter[field]=op:value over ad-hoc query params.
     if (filter?.type) {
       const f = parseFilter(filter.type);
@@ -51,8 +50,8 @@ export class CatalogController {
       else throw new BadRequestException('filter[canonical_name] only supports eq:/cont:');
     }
 
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
-    const c = decodeCursor(cursor);
+	    const pageSize = parsePageSize({ pageSizeRaw });
+	    const c = decodeCursor(cursor);
     const cursorName = typeof c?.sort_key === 'string' ? (c.sort_key as string) : null;
     const cursorId = typeof c?.id === 'number' ? (c.id as number) : null;
 

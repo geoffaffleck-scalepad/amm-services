@@ -23,24 +23,23 @@ export class DevicesController {
 
   @Get('tenants/:tenant_id/devices')
   @ApiOkResponse({ type: DevicesListResponseDto })
-  async listDevices(
-    @CurrentUser() user: AuthUser,
-    @Param('tenant_id') tenantId: string,
-    @Query('status') status?: string,
-    @Query('os') os?: string,
-    @Query('os_family') osFamily?: string,
-    @Query('agent_version') agentVersion?: string,
-    @Query('last_seen_from_utc') lastSeenFrom?: string,
-    @Query('last_seen_to_utc') lastSeenTo?: string,
-    @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string, // back-compat alias
-    @Query('cursor') cursor?: string,
-  ) {
-    await this.scope.assertTenantInScope(user, tenantId);
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
-    const c = decodeCursor(cursor);
-    const cursorEpoch = typeof c?.sort_key === 'number' ? (c.sort_key as number) : null;
-    const cursorDeviceId = typeof c?.id === 'string' ? (c.id as string) : null;
+	  async listDevices(
+	    @CurrentUser() user: AuthUser,
+	    @Param('tenant_id') tenantId: string,
+	    @Query('status') status?: string,
+	    @Query('os') os?: string,
+	    @Query('os_family') osFamily?: string,
+	    @Query('agent_version') agentVersion?: string,
+	    @Query('last_seen_from_utc') lastSeenFrom?: string,
+	    @Query('last_seen_to_utc') lastSeenTo?: string,
+	    @Query('page_size') pageSizeRaw?: string,
+	    @Query('cursor') cursor?: string,
+	  ) {
+	    await this.scope.assertTenantInScope(user, tenantId);
+	    const pageSize = parsePageSize({ pageSizeRaw });
+	    const c = decodeCursor(cursor);
+	    const cursorEpoch = typeof c?.sort_key === 'number' ? (c.sort_key as number) : null;
+	    const cursorDeviceId = typeof c?.id === 'string' ? (c.id as string) : null;
 
     const baseWhere: string[] = [];
     const baseParams: any[] = [tenantId];

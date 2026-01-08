@@ -36,15 +36,14 @@ export class AgentDownloadsController {
 
   @Get('releases')
   @ApiOkResponse({ type: AgentReleasesListResponseDto })
-  async list(
-    @Query() query: AgentReleaseQueryDto,
-    @Query('page_size') pageSizeRaw?: string,
-    @Query('limit') limitRaw?: string,
-    @Query('cursor') cursor?: string,
-  ) {
-    const pageSize = parsePageSize({ pageSizeRaw, limitRaw });
-    return this.releases.list({ channel: query.channel, platform: query.platform, arch: query.arch, pageSize, cursor });
-  }
+	  async list(
+	    @Query() query: AgentReleaseQueryDto,
+	    @Query('page_size') pageSizeRaw?: string,
+	    @Query('cursor') cursor?: string,
+	  ) {
+	    const pageSize = parsePageSize({ pageSizeRaw });
+	    return this.releases.list({ channel: query.channel, platform: query.platform, arch: query.arch, pageSize, cursor });
+	  }
 
   @Get('downloads/latest')
   async downloadLatest(@Query() query: AgentDownloadQueryDto, @Res() res: Response) {

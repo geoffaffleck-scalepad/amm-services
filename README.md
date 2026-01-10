@@ -108,6 +108,21 @@ Run only the web API (still brings up `db` due to `depends_on`):
 docker compose up --build web-api
 ```
 
+Note: the web API requires `PAGINATION_CURSOR_SECRET` (opaque cursor pagination). The root `docker-compose.yml` provides a dev-only default, or you can override it:
+
+```bash
+PAGINATION_CURSOR_SECRET='dev-only-change-me-please' docker compose up --build web-api
+```
+
+To point the web API at **AWS RDS** instead of the local `db` container, pass an env-file and (optionally) skip dependencies:
+
+```bash
+# apps/agent-web-api/.env should define at least: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, DATABASE_SSL
+# You should also set: PAGINATION_CURSOR_SECRET, COGNITO_ISSUER, COGNITO_AUDIENCE
+# If you want agent download endpoints to work, set: AGENT_RELEASES_MANIFEST_URL (optional: AGENT_RELEASES_CACHE_TTL_MS)
+docker compose --env-file apps/agent-web-api/.env up --build --no-deps web-api
+```
+
 Run only the ingestion API + local upload worker:
 
 ```bash

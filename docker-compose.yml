@@ -74,18 +74,34 @@ services:
       dockerfile: Dockerfile
     environment:
       PORT: "3100"
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: agent_usage
-      DB_USER: agent_app
-      DB_PASSWORD: agent_password
-      DATABASE_SSL: "false"
-      COGNITO_ISSUER: https://cognito-idp.us-east-2.amazonaws.com/us-east-2_vE1jyWqBn
-      COGNITO_AUDIENCE: jldhekp64brvnlq5lp0t7bo91
-      INGESTION_API_BASE_URL: http://agent-api:8080
-      INGESTION_API_TIMEOUT_MS: "5000"
-      IDEMPOTENCY_KEY_HEADER: Idempotency-Key
-      PRIVACY_MIN_GROUP_THRESHOLD: "5"
+
+      # DB defaults to the local `db` service, but can be overridden to point at AWS RDS:
+      # `docker compose --env-file apps/agent-web-api/.env up web-api`
+      DB_HOST: "${DB_HOST:-db}"
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_NAME: "${DB_NAME:-agent_usage}"
+      DB_USER: "${DB_USER:-agent_app}"
+      DB_PASSWORD: "${DB_PASSWORD:-agent_password}"
+      DATABASE_SSL: "${DATABASE_SSL:-false}"
+
+      # Cognito JWT verification (required for protected endpoints)
+      COGNITO_ISSUER: "${COGNITO_ISSUER:-https://cognito-idp.us-east-2.amazonaws.com/us-east-2_vE1jyWqBn}"
+      COGNITO_AUDIENCE: "${COGNITO_AUDIENCE:-jldhekp64brvnlq5lp0t7bo91}"
+
+      # Required for opaque cursor pagination. Use a stable value for any long-lived environment.
+      PAGINATION_CURSOR_SECRET: "${PAGINATION_CURSOR_SECRET:-dev-only-change-me-please}"
+
+      # Agent downloads (manifest-backed). If not set, agent download endpoints return 503.
+      AGENT_RELEASES_MANIFEST_URL: "${AGENT_RELEASES_MANIFEST_URL:-}"
+      AGENT_RELEASES_CACHE_TTL_MS: "${AGENT_RELEASES_CACHE_TTL_MS:-60000}"
+
+      # Ingestion API (token proxy)
+      INGESTION_API_BASE_URL: "${INGESTION_API_BASE_URL:-http://agent-api:8080}"
+      INGESTION_API_TIMEOUT_MS: "${INGESTION_API_TIMEOUT_MS:-5000}"
+      IDEMPOTENCY_KEY_HEADER: "${IDEMPOTENCY_KEY_HEADER:-Idempotency-Key}"
+
+      # Privacy
+      PRIVACY_MIN_GROUP_THRESHOLD: "${PRIVACY_MIN_GROUP_THRESHOLD:-5}"
     depends_on:
       - db
     ports:

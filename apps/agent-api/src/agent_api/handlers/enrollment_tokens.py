@@ -30,7 +30,7 @@ class EnrollmentTokenResponse:
     enrollment_token: str
     token_id: str
     token_preview: str
-    expires_at_utc: datetime
+    expires_at_utc: datetime | None
     remaining_uses: int | None
 
 
@@ -416,7 +416,10 @@ def _handle_create(event: Dict[str, Any]) -> Dict[str, Any]:
 
     tenant_id = body.get("tenant_id")
     site_id = body.get("site_id")
-    expires_in_seconds = body.get("expires_in_seconds", 7 * 24 * 3600)
+    # Defaults:
+    # - If omitted/null: tokens default to a long-lived expiry (1 year) rather than 7 days.
+    # - If explicitly set to 0 or a negative value: treat as "never expires" (expires_at_utc NULL).
+    expires_in_seconds_raw = body.get("expires_in_seconds")
     max_uses = body.get("max_uses")
     description = body.get("description", "")
 
@@ -424,7 +427,19 @@ def _handle_create(event: Dict[str, Any]) -> Dict[str, Any]:
         return error_response(HTTPStatus.BAD_REQUEST, "tenant_id is required")
 
     now = datetime.now(timezone.utc)
-    expires_at = now + timedelta(seconds=int(expires_in_seconds))
+    if expires_in_seconds_raw is None:
+        expires_in_seconds = 365 * 24 * 3600
+    else:
+        try:
+            expires_in_seconds = int(expires_in_seconds_raw)
+        except (TypeError, ValueError):
+            return error_response(HTTPStatus.BAD_REQUEST, "Invalid expires_in_seconds")
+
+    expires_at: datetime | None
+    if expires_in_seconds <= 0:
+        expires_at = None
+    else:
+        expires_at = now + timedelta(seconds=expires_in_seconds)
 
     token_id, enrollment_token = _generate_enrollment_token()
     token_hash = hash_token(enrollment_token)

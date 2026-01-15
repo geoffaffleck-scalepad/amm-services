@@ -10,11 +10,6 @@ on:
       - "apps/agent-web-api/src/**"
       - "infra/terraform/environments/**/web-api/**"
       - "packages/contracts/**"
-      - "scalepad-agent-services/apps/agent-web-api/Dockerfile"
-      - "scalepad-agent-services/apps/agent-web-api/package.json"
-      - "scalepad-agent-services/apps/agent-web-api/package-lock.json"
-      - "scalepad-agent-services/apps/agent-web-api/src/**"
-      - "scalepad-agent-services/infra/terraform/environments/**/web-api/**"
       - "scalepad-agent-services/packages/contracts/**"
       - ".github/workflows/agent-web-api-deploy.yml"
   workflow_dispatch:

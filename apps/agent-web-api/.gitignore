@@ -2,6 +2,10 @@ node_modules
 dist
 .env
 .env.*
+# Keep example env files committed.
+!.env.docker.local.example
+!.env.docker.aws.example
+!.env.example
 .DS_Store
 coverage
 *.log

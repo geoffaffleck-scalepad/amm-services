@@ -1,5 +1,9 @@
 data "aws_region" "current" {}
 
+resource "aws_s3_bucket" "uploads" {
+  bucket = var.uploads_bucket_name
+}
+
 resource "aws_iam_role" "lambda_role" {
   name = "${var.project_name}-agent-api-${var.environment}"
 
@@ -172,6 +176,29 @@ resource "aws_lambda_function" "upload" {
   }
 }
 
+resource "aws_lambda_function" "installation_logs" {
+  function_name = "${var.project_name}-installation-logs-${var.environment}"
+
+  role    = aws_iam_role.lambda_role.arn
+  runtime = "python3.12"
+  timeout = 60
+  handler = "agent_api.handlers.installation_logs.handler"
+
+  s3_bucket = var.lambda_artifacts_bucket_name
+  s3_key    = var.lambda_artifacts_key
+
+  environment {
+    variables = {
+      DB_HOST         = var.db_endpoint
+      DB_NAME         = var.db_name
+      DB_USER         = var.db_user
+      DB_SECRET_ARN   = var.db_master_secret_arn
+      USAGE_BUCKET    = var.uploads_bucket_name
+      USAGE_QUEUE_URL = var.uploads_queue_url
+    }
+  }
+}
+
 resource "aws_lambda_function" "upload_to_s3" {
   function_name = "${var.project_name}-upload-to-s3-${var.environment}"
 
@@ -211,6 +238,12 @@ resource "aws_apigatewayv2_integration" "upload" {
   api_id           = aws_apigatewayv2_api.http.id
   integration_type = "AWS_PROXY"
   integration_uri  = aws_lambda_function.upload.invoke_arn
+}
+
+resource "aws_apigatewayv2_integration" "installation_logs" {
+  api_id           = aws_apigatewayv2_api.http.id
+  integration_type = "AWS_PROXY"
+  integration_uri  = aws_lambda_function.installation_logs.invoke_arn
 }
 
 resource "aws_apigatewayv2_route" "enrollment_tokens" {
@@ -257,6 +290,12 @@ resource "aws_apigatewayv2_route" "upload" {
   target    = "integrations/${aws_apigatewayv2_integration.upload.id}"
 }
 
+resource "aws_apigatewayv2_route" "installation_logs_presigned_url" {
+  api_id    = aws_apigatewayv2_api.http.id
+  route_key = "POST /v1/installation-logs/presigned-url"
+  target    = "integrations/${aws_apigatewayv2_integration.installation_logs.id}"
+}
+
 resource "aws_lambda_permission" "api_enrollment_tokens" {
   statement_id  = "AllowAPIGatewayInvokeEnrollmentTokens"
   action        = "lambda:InvokeFunction"
@@ -277,6 +316,14 @@ resource "aws_lambda_permission" "api_upload" {
   statement_id  = "AllowAPIGatewayInvokeUpload"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.upload.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.http.execution_arn}/*/*"
+}
+
+resource "aws_lambda_permission" "api_installation_logs" {
+  statement_id  = "AllowAPIGatewayInvokeInstallationLogs"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.installation_logs.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.http.execution_arn}/*/*"
 }

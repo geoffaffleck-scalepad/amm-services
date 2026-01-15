@@ -1,18 +1,19 @@
 import gzip
 import json
-from typing import Any, Dict
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 from .handlers import devices_register, enrollment_tokens, upload
 from .logging_config import configure_logging
+from .utils import LambdaEvent, LambdaResponse
 
 configure_logging()
 app = FastAPI(title="Agent API (local)")
 
 
-def _build_event(request: Request, body: bytes) -> Dict[str, Any]:
+def _build_event(request: Request, body: bytes) -> LambdaEvent:
     """Construct a minimal API Gateway-like event for our Lambda handlers.
 
     The real API Gateway/Lambda integration will give us a UTF-8 JSON string
@@ -41,7 +42,7 @@ def _build_event(request: Request, body: bytes) -> Dict[str, Any]:
             local_claims_json = value
             break
 
-    request_context: Dict[str, Any] = {}
+    request_context: dict[str, Any] = {}
     if local_claims_json:
         try:
             request_context = {"authorizer": {"jwt": {"claims": json.loads(local_claims_json)}}}
@@ -64,7 +65,7 @@ def _build_event(request: Request, body: bytes) -> Dict[str, Any]:
     }
 
 
-def _to_response(lambda_result: Dict[str, Any]) -> Response:
+def _to_response(lambda_result: LambdaResponse) -> Response:
     status_code = int(lambda_result.get("statusCode", 200))
     body = lambda_result.get("body", "")
     headers = lambda_result.get("headers") or {}

@@ -1,27 +1,49 @@
+from __future__ import annotations
+
 import logging
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from http import HTTPStatus
-from typing import Any, Dict
+from typing import Any, cast
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..db import get_connection
 from ..domain.auth import AuthError, hash_token, resolve_enrollment_token
 from ..logging_config import configure_logging
-from ..utils import error_response, get_authorization_token, json_response, parse_json_body
+from ..utils import (
+    LambdaEvent,
+    LambdaResponse,
+    error_response,
+    get_authorization_token,
+    json_response,
+    parse_json_body,
+)
 
 configure_logging()
 logger = logging.getLogger(__name__)
 
 
-@dataclass
+
+class DeviceRegisterRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    agent_version: str = Field(min_length=1)
+    os: str = Field(min_length=1)
+    device_id: str | None = None
+    os_version: str | None = None
+    installed_at_utc: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class DeviceRegisterResponse:
     device_id: str
     device_token: str
     token_expires_at_utc: datetime | None
 
 
-def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+def handler(event: LambdaEvent, _context: Any) -> LambdaResponse:
     """POST /v1/devices/register
 
     Authorization: Bearer <enrollment_token>
@@ -31,21 +53,15 @@ def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
         return error_response(HTTPStatus.UNAUTHORIZED, "Missing Authorization header")
 
     try:
-        body = parse_json_body(event)
+        raw_body = parse_json_body(event)
     except ValueError:
         return error_response(HTTPStatus.BAD_REQUEST, "Invalid JSON body")
 
-    # The agent may provide a stable, OS-derived identifier for the machine/user context.
-    # We store that as an external identifier (client_device_id) and issue our own internal
-    # device id (devices.id) so we can support merges and re-enrollment flows later.
-    client_device_id = body.get("device_id")
-    agent_version = body.get("agent_version")
-    os_name = body.get("os")
-    os_version = body.get("os_version")
-    installed_at_utc = body.get("installed_at_utc")
-
-    if not agent_version or not os_name:
-        return error_response(HTTPStatus.BAD_REQUEST, "agent_version and os are required")
+    try:
+        req = DeviceRegisterRequest.model_validate(raw_body)
+    except ValidationError as e:
+        # Return the first error detail for simplicity
+        return error_response(HTTPStatus.BAD_REQUEST, e.errors()[0]["msg"])
 
     now = datetime.now(timezone.utc)
 
@@ -57,18 +73,11 @@ def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
             logger.info("[devices_register] Enrollment token rejected: %s", exc.message)
             return error_response(exc.status, exc.message)
 
-        client_device_id_norm: str | None = None
-        if isinstance(client_device_id, str):
-            client_device_id_norm = client_device_id.strip() or None
-        elif client_device_id is not None:
-            # If the client sends a non-string (shouldn't happen), coerce to string.
-            client_device_id_norm = str(client_device_id).strip() or None
-
         # Upsert device:
-        # - If we have a client_device_id, reuse the existing device row for this tenant if present.
+        # - If we have a device_id (client_device_id), reuse the existing device row for this tenant if present.
         # - Otherwise (or if not found), create a new internal device id.
         device_id = "d_" + secrets.token_hex(12)
-        if client_device_id_norm:
+        if req.device_id:
             cur.execute(
                 """
                 SELECT id
@@ -77,11 +86,13 @@ def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
                 ORDER BY created_at_utc ASC, id ASC
                 LIMIT 1
                 """,
-                (enrollment.tenant_id, client_device_id_norm),
+                (enrollment.tenant_id, req.device_id),
             )
             existing = cur.fetchone()
             if existing:
-                device_id = existing[0]
+                device_id = cast(str, existing[0])
+
+        installed_at = req.installed_at_utc or now
 
         cur.execute(
             """
@@ -113,11 +124,11 @@ def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
                 enrollment.tenant_id,
                 enrollment.partner_id,
                 enrollment.site_id,
-                client_device_id_norm,
-                os_name,
-                os_version,
-                agent_version,
-                installed_at_utc or now,
+                req.device_id,
+                req.os,
+                req.os_version,
+                req.agent_version,
+                installed_at,
                 now,
             ),
         )

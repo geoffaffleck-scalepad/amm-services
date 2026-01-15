@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from http import HTTPStatus
-from typing import Any, Dict
+from typing import Any
 
 from botocore.exceptions import ClientError
 
@@ -13,6 +13,8 @@ from ..db import get_connection
 from ..domain.auth import AuthError, resolve_device_token
 from ..logging_config import configure_logging
 from ..utils import (
+    LambdaEvent,
+    LambdaResponse,
     error_response,
     get_authorization_token,
     get_header,
@@ -31,7 +33,7 @@ class UploadResponse:
     received_at_utc: datetime
 
 
-def _hash_body(payload: Dict[str, Any]) -> str:
+def _hash_body(payload: dict[str, Any]) -> str:
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     # Hashing is purely for idempotency conflict detection.
     import hashlib
@@ -39,7 +41,7 @@ def _hash_body(payload: Dict[str, Any]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+def handler(event: LambdaEvent, _context: Any) -> LambdaResponse:
     """POST /v1/upload
 
     Authorization: Bearer <device_token>
@@ -128,7 +130,7 @@ def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
         conn.commit()
 
     # Enqueue to SQS for async S3 write.
-    message: Dict[str, Any] = {
+    message: dict[str, Any] = {
         "tenant_id": tenant_id,
         "partner_id": partner_id,
         "device_id": device_id,

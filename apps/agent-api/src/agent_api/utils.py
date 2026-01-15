@@ -3,11 +3,16 @@ import gzip
 import json
 from dataclasses import asdict, is_dataclass
 from http import HTTPStatus
-from typing import Any, Dict
+from typing import Any, Dict, Mapping, TypedDict
 from urllib.parse import parse_qs
 
-LambdaEvent = Dict[str, Any]
-LambdaResponse = Dict[str, Any]
+LambdaEvent = Mapping[str, Any]
+
+
+class LambdaResponse(TypedDict):
+    statusCode: int
+    headers: Dict[str, str]
+    body: str
 
 
 def get_header(event: LambdaEvent, name: str) -> str | None:

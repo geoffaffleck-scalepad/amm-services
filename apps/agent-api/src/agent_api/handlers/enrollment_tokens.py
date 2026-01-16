@@ -4,7 +4,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
-from typing import Any, Dict, List
+from typing import Any
 
 import psycopg2
 
@@ -12,6 +12,8 @@ from ..db import get_connection
 from ..domain.auth import AuthError, hash_token
 from ..logging_config import configure_logging
 from ..utils import (
+    LambdaEvent,
+    LambdaResponse,
     error_response,
     get_authorization_token,
     get_query_param,
@@ -110,7 +112,7 @@ def _format_token_preview(preview: str | None) -> str | None:
     return f"...{preview}"
 
 
-def _get_claims(event: Dict[str, Any]) -> Dict[str, Any]:
+def _get_claims(event: LambdaEvent) -> dict[str, Any]:
     # HTTP API JWT authorizer places claims under requestContext.authorizer.jwt.claims.
     # REST API / Cognito authorizers typically place claims under requestContext.authorizer.claims.
     rc = event.get("requestContext") or {}
@@ -147,7 +149,7 @@ def _get_claims(event: Dict[str, Any]) -> Dict[str, Any]:
     return {}
 
 
-def _extract_cognito_sub(claims: Dict[str, Any]) -> str | None:
+def _extract_cognito_sub(claims: dict[str, Any]) -> str | None:
     sub = claims.get("sub")
     if isinstance(sub, str) and sub:
         return sub
@@ -285,7 +287,7 @@ def _user_can_manage_tenant(
 def _authorize_partner_tenant(
     cur: Any,
     *,
-    event: Dict[str, Any],
+    event: LambdaEvent,
     tenant_id: str,
 ) -> str:
     """Authorize the caller for a tenant and return the tenant's partner_id.
@@ -401,7 +403,7 @@ def _row_to_metadata(row: Any, *, now: datetime) -> EnrollmentTokenMetadata:
     )
 
 
-def _handle_create(event: Dict[str, Any]) -> Dict[str, Any]:
+def _handle_create(event: LambdaEvent) -> LambdaResponse:
     """POST /v1/enrollment-tokens
 
     Body includes tenant_id and token settings. partner_id is derived from the tenant record.
@@ -425,6 +427,9 @@ def _handle_create(event: Dict[str, Any]) -> Dict[str, Any]:
 
     if not tenant_id:
         return error_response(HTTPStatus.BAD_REQUEST, "tenant_id is required")
+
+    if not site_id:
+        return error_response(HTTPStatus.BAD_REQUEST, "site_id is required")
 
     now = datetime.now(timezone.utc)
     if expires_in_seconds_raw is None:
@@ -510,7 +515,7 @@ def _handle_create(event: Dict[str, Any]) -> Dict[str, Any]:
     return json_response(HTTPStatus.CREATED, resp)
 
 
-def _handle_list(event: Dict[str, Any]) -> Dict[str, Any]:
+def _handle_list(event: LambdaEvent) -> LambdaResponse:
     """GET /v1/enrollment-tokens?tenant_id=...&page_size=...&cursor=..."""
     tenant_id = get_query_param(event, "tenant_id")
     if not tenant_id:
@@ -555,12 +560,12 @@ def _handle_list(event: Dict[str, Any]) -> Dict[str, Any]:
                 return error_response(HTTPStatus.BAD_REQUEST, "Invalid cursor")
             cursor_token_id = token_id_raw
 
-        where: List[str] = [
+        where: list[str] = [
             "tenant_id = %s",
             "partner_id = %s",
             "(expires_at_utc IS NULL OR expires_at_utc > %s)",
         ]
-        params: List[Any] = [tenant_id, partner_id, now]
+        params: list[Any] = [tenant_id, partner_id, now]
         if cursor_created_at and cursor_token_id:
             # Descending ORDER BY requires "older than" cursor.
             where.append("(created_at_utc, id) < (%s, %s)")
@@ -582,7 +587,7 @@ def _handle_list(event: Dict[str, Any]) -> Dict[str, Any]:
         rows = cur.fetchall()
         has_more = len(rows) > page_size
         page_rows = rows[:page_size] if has_more else rows
-        data: List[Dict[str, Any]] = [_row_to_metadata(r, now=now).__dict__ for r in page_rows]
+        data: list[dict[str, Any]] = [_row_to_metadata(r, now=now).__dict__ for r in page_rows]
 
         next_cursor: str | None = None
         if has_more and page_rows:
@@ -620,7 +625,7 @@ def _handle_list(event: Dict[str, Any]) -> Dict[str, Any]:
     )
 
 
-def _handle_get(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
+def _handle_get(event: LambdaEvent, token_id: str) -> LambdaResponse:
     with get_connection() as conn, conn.cursor() as cur:
         now = datetime.now(timezone.utc)
         cur.execute(
@@ -666,7 +671,7 @@ def _handle_get(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
     return json_response(HTTPStatus.OK, item)
 
 
-def _handle_delete(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
+def _handle_delete(event: LambdaEvent, token_id: str) -> LambdaResponse:
     """DELETE /v1/enrollment-tokens/{token_id}"""
 
     with get_connection() as conn, conn.cursor() as cur:
@@ -706,13 +711,13 @@ def _handle_delete(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
     return {"statusCode": HTTPStatus.NO_CONTENT.value, "headers": {}, "body": ""}
 
 
-def _handle_revoke_legacy(event: Dict[str, Any], token_id: str) -> Dict[str, Any]:
+def _handle_revoke_legacy(event: LambdaEvent, token_id: str) -> LambdaResponse:
     """POST /v1/enrollment-tokens/{token_id}/revoke (deprecated alias)."""
     # Back-compat: allow clients that still send tenant_id in body/query, but it is no longer required.
     return _handle_delete(event, token_id)
 
 
-def handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+def handler(event: LambdaEvent, _context: Any) -> LambdaResponse:
     method = get_request_method(event)
     path = get_request_path(event)
 

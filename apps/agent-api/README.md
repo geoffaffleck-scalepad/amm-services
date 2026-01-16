@@ -65,6 +65,18 @@ Generic agent upload endpoint (usage rollups + optional evidence streams).
 
 Implementation: `src/agent_api/handlers/upload.py`
 
+### `POST /v1/installation-logs/presigned-url`
+Return an presigned S3 URL so the agent post-install script can put logs directly into S3 
+
+- Auth: `Authorization: Bearer <enrollment_token>`
+- Required JSON body fields:
+  - `device_name`
+  - `username`
+  - `file_name`
+
+Implementation: `src/agent_api/handlers/installation_logs.py`
+
+
 ## Local Development
 
 This repo includes a local stack for Postgres + S3/SQS (LocalStack) + the API service.

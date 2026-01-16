@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
-from .handlers import devices_register, enrollment_tokens, upload
+from .handlers import devices_register, enrollment_tokens, heartbeat, upload
 from .logging_config import configure_logging
 from .utils import LambdaEvent, LambdaResponse
 
@@ -45,7 +45,9 @@ def _build_event(request: Request, body: bytes) -> LambdaEvent:
     request_context: dict[str, Any] = {}
     if local_claims_json:
         try:
-            request_context = {"authorizer": {"jwt": {"claims": json.loads(local_claims_json)}}}
+            request_context = {
+                "authorizer": {"jwt": {"claims": json.loads(local_claims_json)}}
+            }
         except Exception:
             # Leave requestContext empty; handlers will respond with 401/403 as appropriate.
             request_context = {}
@@ -125,4 +127,12 @@ async def post_upload(request: Request) -> Response:
     body = await request.body()
     event = _build_event(request, body)
     result = upload.handler(event, None)
+    return _to_response(result)
+
+
+@app.post("/v1/heartbeat")
+async def post_heartbeat(request: Request) -> Response:
+    body = await request.body()
+    event = _build_event(request, body)
+    result = heartbeat.handler(event, None)
     return _to_response(result)

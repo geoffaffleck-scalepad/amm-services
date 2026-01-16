@@ -22,7 +22,12 @@ default-groups = ["dev"]
 dev = [
   "ruff",
   "ty",
+  "pytest>=8.0.0",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100

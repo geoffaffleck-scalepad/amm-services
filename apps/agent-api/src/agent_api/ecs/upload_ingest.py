@@ -130,6 +130,11 @@ def _ingest_device_information(
 
     details = info.get("details")
 
+    # New posture fields (JSONB)
+    usb_devices = info.get("usb_devices")
+    unsigned_apps = info.get("unsigned_apps")
+    exposed_ports = info.get("exposed_ports")
+
     cur.execute(
         """
         INSERT INTO device_information (
@@ -137,6 +142,7 @@ def _ingest_device_information(
             hostname, os_family, os_version, os_build, architecture,
             manufacturer, model, cpu_model, cpu_logical_cores, ram_total_mb,
             details,
+            usb_devices, unsigned_apps, exposed_ports,
             updated_at_utc, ingest_date, source_upload_id
         )
         VALUES (
@@ -144,6 +150,7 @@ def _ingest_device_information(
             %s, %s, %s, %s, %s,
             %s, %s, %s, %s, %s,
             %s,
+            %s, %s, %s,
             %s, %s, %s
         )
         ON CONFLICT (device_id) DO UPDATE
@@ -160,6 +167,9 @@ def _ingest_device_information(
             cpu_logical_cores = EXCLUDED.cpu_logical_cores,
             ram_total_mb = EXCLUDED.ram_total_mb,
             details = EXCLUDED.details,
+            usb_devices = EXCLUDED.usb_devices,
+            unsigned_apps = EXCLUDED.unsigned_apps,
+            exposed_ports = EXCLUDED.exposed_ports,
             updated_at_utc = EXCLUDED.updated_at_utc,
             ingest_date = EXCLUDED.ingest_date,
             source_upload_id = EXCLUDED.source_upload_id
@@ -186,6 +196,9 @@ def _ingest_device_information(
             cpu_logical_cores,
             ram_total_mb,
             _to_jsonb(details),
+            _to_jsonb(usb_devices),
+            _to_jsonb(unsigned_apps),
+            _to_jsonb(exposed_ports),
             updated_at_utc,
             ingest_date,
             source_upload_id,
@@ -231,9 +244,26 @@ def _ingest_device_settings_daily(
                 snap.get("secure_boot"),
                 snap.get("tpm_present"),
                 _to_jsonb(snap.get("evidence")),
-                _parse_datetime(snap.get("observed_at_utc")),
+                _parse_datetime(snap.get("observed_at_utc") or snap.get("collected_at_utc")),
                 ingest_date,
                 source_upload_id,
+                # New posture fields
+                snap.get("wsc_antivirus"),
+                snap.get("wsc_auto_update"),
+                snap.get("wsc_firewall"),
+                snap.get("wsc_internet_settings"),
+                snap.get("wsc_uac"),
+                snap.get("wsc_service"),
+                _to_jsonb(snap.get("weak_protocols")),
+                snap.get("os_install_date"),
+                snap.get("last_patch_date"),
+                snap.get("hardware_manufacture_date"),
+                _to_jsonb(snap.get("sharing_settings")),
+                _to_jsonb(snap.get("internet_settings")),
+                _to_jsonb(snap.get("boot_info")),
+                _to_jsonb(snap.get("login_history")),
+                _to_jsonb(snap.get("system_integrity")),
+                _to_jsonb(snap.get("authentication")),
             )
         )
 
@@ -249,7 +279,12 @@ def _ingest_device_settings_daily(
             uac_enabled, remote_desktop_enabled, screen_lock, screen_lock_timeout_seconds,
             secure_boot, tpm_present,
             evidence, observed_at_utc,
-            ingest_date, source_upload_id
+            ingest_date, source_upload_id,
+            wsc_antivirus, wsc_auto_update, wsc_firewall, wsc_internet_settings, wsc_uac, wsc_service,
+            weak_protocols,
+            os_install_date, last_patch_date, hardware_manufacture_date,
+            sharing_settings, internet_settings, boot_info, login_history,
+            system_integrity, authentication
         )
         VALUES %s
         ON CONFLICT (device_id, day_local) DO UPDATE
@@ -268,7 +303,23 @@ def _ingest_device_settings_daily(
             evidence = EXCLUDED.evidence,
             observed_at_utc = EXCLUDED.observed_at_utc,
             ingest_date = EXCLUDED.ingest_date,
-            source_upload_id = EXCLUDED.source_upload_id
+            source_upload_id = EXCLUDED.source_upload_id,
+            wsc_antivirus = EXCLUDED.wsc_antivirus,
+            wsc_auto_update = EXCLUDED.wsc_auto_update,
+            wsc_firewall = EXCLUDED.wsc_firewall,
+            wsc_internet_settings = EXCLUDED.wsc_internet_settings,
+            wsc_uac = EXCLUDED.wsc_uac,
+            wsc_service = EXCLUDED.wsc_service,
+            weak_protocols = EXCLUDED.weak_protocols,
+            os_install_date = EXCLUDED.os_install_date,
+            last_patch_date = EXCLUDED.last_patch_date,
+            hardware_manufacture_date = EXCLUDED.hardware_manufacture_date,
+            sharing_settings = EXCLUDED.sharing_settings,
+            internet_settings = EXCLUDED.internet_settings,
+            boot_info = EXCLUDED.boot_info,
+            login_history = EXCLUDED.login_history,
+            system_integrity = EXCLUDED.system_integrity,
+            authentication = EXCLUDED.authentication
         """,
         rows,
         page_size=200,
@@ -311,9 +362,13 @@ def _ingest_user_settings_daily(
                 snap.get("screen_lock_timeout_seconds"),
                 _to_jsonb(snap.get("settings")),
                 _to_jsonb(snap.get("evidence")),
-                _parse_datetime(snap.get("observed_at_utc")),
+                _parse_datetime(snap.get("observed_at_utc") or snap.get("collected_at_utc")),
                 ingest_date,
                 source_upload_id,
+                # New posture fields
+                snap.get("username"),
+                snap.get("last_failed_login_at"),
+                snap.get("failed_login_count_since_success"),
             )
         )
 
@@ -327,7 +382,8 @@ def _ingest_user_settings_daily(
             tenant_id, partner_id, device_id, user_key, day_local,
             is_local_admin, screen_lock, screen_lock_timeout_seconds,
             settings, evidence, observed_at_utc,
-            ingest_date, source_upload_id
+            ingest_date, source_upload_id,
+            username, last_failed_login_at, failed_login_count_since_success
         )
         VALUES %s
         ON CONFLICT (device_id, user_key, day_local) DO UPDATE
@@ -340,7 +396,10 @@ def _ingest_user_settings_daily(
             evidence = EXCLUDED.evidence,
             observed_at_utc = EXCLUDED.observed_at_utc,
             ingest_date = EXCLUDED.ingest_date,
-            source_upload_id = EXCLUDED.source_upload_id
+            source_upload_id = EXCLUDED.source_upload_id,
+            username = EXCLUDED.username,
+            last_failed_login_at = EXCLUDED.last_failed_login_at,
+            failed_login_count_since_success = EXCLUDED.failed_login_count_since_success
         """,
         rows,
         page_size=200,

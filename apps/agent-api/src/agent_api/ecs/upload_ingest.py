@@ -130,7 +130,6 @@ def _ingest_device_information(
 
     details = info.get("details")
 
-    # New posture fields (JSONB)
     usb_devices = info.get("usb_devices")
     unsigned_apps = info.get("unsigned_apps")
     exposed_ports = info.get("exposed_ports")
@@ -244,10 +243,11 @@ def _ingest_device_settings_daily(
                 snap.get("secure_boot"),
                 snap.get("tpm_present"),
                 _to_jsonb(snap.get("evidence")),
-                _parse_datetime(snap.get("observed_at_utc") or snap.get("collected_at_utc")),
+                _parse_datetime(
+                    snap.get("observed_at_utc") or snap.get("collected_at_utc")
+                ),
                 ingest_date,
                 source_upload_id,
-                # New posture fields
                 snap.get("wsc_antivirus"),
                 snap.get("wsc_auto_update"),
                 snap.get("wsc_firewall"),
@@ -362,10 +362,11 @@ def _ingest_user_settings_daily(
                 snap.get("screen_lock_timeout_seconds"),
                 _to_jsonb(snap.get("settings")),
                 _to_jsonb(snap.get("evidence")),
-                _parse_datetime(snap.get("observed_at_utc") or snap.get("collected_at_utc")),
+                _parse_datetime(
+                    snap.get("observed_at_utc") or snap.get("collected_at_utc")
+                ),
                 ingest_date,
                 source_upload_id,
-                # New posture fields
                 snap.get("username"),
                 snap.get("last_failed_login_at"),
                 snap.get("failed_login_count_since_success"),
@@ -497,7 +498,9 @@ def process_ingest_date(target_date: date | None = None) -> None:
         target_date = _yesterday_utc()
 
     logger.info(
-        "Starting ingest for ingest_date=%s in bucket=%s", target_date, aws_cfg.usage_bucket
+        "Starting ingest for ingest_date=%s in bucket=%s",
+        target_date,
+        aws_cfg.usage_bucket,
     )
 
     affected_dates: Set[date] = set()
@@ -552,7 +555,9 @@ def process_ingest_date(target_date: date | None = None) -> None:
         conn.commit()
 
         # Load each S3 object for this ingest_date
-        for key in _iter_s3_objects_for_date(s3_client, aws_cfg.usage_bucket, target_date):
+        for key in _iter_s3_objects_for_date(
+            s3_client, aws_cfg.usage_bucket, target_date
+        ):
             objects_seen += 1
             logger.info("Processing upload from key=%s", key)
             payload = _read_gzipped_json(s3_client, aws_cfg.usage_bucket, key)
@@ -565,7 +570,9 @@ def process_ingest_date(target_date: date | None = None) -> None:
                 schema_version = schema_version_raw
             elif isinstance(schema_version_raw, str):
                 schema_version_str = schema_version_raw.strip()
-                schema_version = int(schema_version_str) if schema_version_str.isdigit() else None
+                schema_version = (
+                    int(schema_version_str) if schema_version_str.isdigit() else None
+                )
             else:
                 schema_version = None
 
@@ -669,7 +676,7 @@ def process_ingest_date(target_date: date | None = None) -> None:
 
             # Evidence streams (optional)
             if evidence_enabled:
-                installed_software = payload.get('installed_software') or []
+                installed_software = payload.get("installed_software") or []
                 if isinstance(installed_software, list) and installed_software:
                     affected_installed_software_devices.add((tenant_id, device_id))
                 _ingest_device_information(

@@ -54,3 +54,14 @@ variable "enrollment_tokens_jwt_audience" {
   type    = string
   default = ""
 }
+
+# Heartbeat queue configuration
+variable "heartbeats_queue_url" {
+  type        = string
+  description = "URL of the SQS queue for heartbeat messages"
+}
+
+variable "heartbeats_queue_arn" {
+  type        = string
+  description = "ARN of the SQS queue for heartbeat messages"
+}

@@ -37,6 +37,13 @@ module "uploads_sqs" {
   environment  = var.environment
 }
 
+module "heartbeats_sqs" {
+  source = "../../../modules/ingestion-api/stateful/sqs_heartbeats"
+
+  project_name = var.project_name
+  environment  = var.environment
+}
+
 module "upload_ingest_ecr" {
   source = "../../../modules/ingestion-api/stateful/ecr_upload_ingest"
 
@@ -59,6 +66,8 @@ module "agent_api" {
   uploads_bucket_name  = module.uploads_s3.bucket_name
   uploads_queue_url    = module.uploads_sqs.queue_url
   uploads_queue_arn    = module.uploads_sqs.queue_arn
+  heartbeats_queue_url = module.heartbeats_sqs.queue_url
+  heartbeats_queue_arn = module.heartbeats_sqs.queue_arn
   db_endpoint          = module.agent_rds.db_endpoint
   db_name              = module.agent_rds.db_name
   db_user              = module.agent_rds.db_user

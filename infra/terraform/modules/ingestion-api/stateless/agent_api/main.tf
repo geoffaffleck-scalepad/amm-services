@@ -41,7 +41,10 @@ resource "aws_iam_role_policy" "lambda_extra" {
           "sqs:DeleteMessage",
           "sqs:GetQueueAttributes"
         ]
-        Resource = var.uploads_queue_arn
+        Resource = [
+          var.uploads_queue_arn,
+          var.heartbeats_queue_arn
+        ]
       },
       {
         Effect = "Allow"
@@ -222,6 +225,51 @@ resource "aws_lambda_function" "upload_to_s3" {
   }
 }
 
+# Heartbeat API endpoint - receives heartbeats and enqueues to SQS
+resource "aws_lambda_function" "heartbeat" {
+  function_name = "${var.project_name}-heartbeat-${var.environment}"
+
+  role    = aws_iam_role.lambda_role.arn
+  runtime = "python3.12"
+  timeout = 60
+  handler = "agent_api.handlers.heartbeat.handler"
+
+  s3_bucket = var.lambda_artifacts_bucket_name
+  s3_key    = var.lambda_artifacts_key
+
+  environment {
+    variables = {
+      DB_HOST             = var.db_endpoint
+      DB_NAME             = var.db_name
+      DB_USER             = var.db_user
+      DB_SECRET_ARN       = var.db_master_secret_arn
+      HEARTBEAT_QUEUE_URL = var.heartbeats_queue_url
+    }
+  }
+}
+
+# Heartbeat processor - triggered by SQS to update device last_seen_at_utc
+resource "aws_lambda_function" "heartbeat_processor" {
+  function_name = "${var.project_name}-heartbeat-processor-${var.environment}"
+
+  role    = aws_iam_role.lambda_role.arn
+  runtime = "python3.12"
+  timeout = 30
+  handler = "agent_api.handlers.heartbeat_processor.handler"
+
+  s3_bucket = var.lambda_artifacts_bucket_name
+  s3_key    = var.lambda_artifacts_key
+
+  environment {
+    variables = {
+      DB_HOST       = var.db_endpoint
+      DB_NAME       = var.db_name
+      DB_USER       = var.db_user
+      DB_SECRET_ARN = var.db_master_secret_arn
+    }
+  }
+}
+
 resource "aws_apigatewayv2_integration" "enrollment_tokens" {
   api_id           = aws_apigatewayv2_api.http.id
   integration_type = "AWS_PROXY"
@@ -244,6 +292,12 @@ resource "aws_apigatewayv2_integration" "installation_logs" {
   api_id           = aws_apigatewayv2_api.http.id
   integration_type = "AWS_PROXY"
   integration_uri  = aws_lambda_function.installation_logs.invoke_arn
+}
+
+resource "aws_apigatewayv2_integration" "heartbeat" {
+  api_id           = aws_apigatewayv2_api.http.id
+  integration_type = "AWS_PROXY"
+  integration_uri  = aws_lambda_function.heartbeat.invoke_arn
 }
 
 resource "aws_apigatewayv2_route" "enrollment_tokens" {
@@ -296,6 +350,12 @@ resource "aws_apigatewayv2_route" "installation_logs_presigned_url" {
   target    = "integrations/${aws_apigatewayv2_integration.installation_logs.id}"
 }
 
+resource "aws_apigatewayv2_route" "heartbeat" {
+  api_id    = aws_apigatewayv2_api.http.id
+  route_key = "POST /v1/heartbeat"
+  target    = "integrations/${aws_apigatewayv2_integration.heartbeat.id}"
+}
+
 resource "aws_lambda_permission" "api_enrollment_tokens" {
   statement_id  = "AllowAPIGatewayInvokeEnrollmentTokens"
   action        = "lambda:InvokeFunction"
@@ -328,9 +388,24 @@ resource "aws_lambda_permission" "api_installation_logs" {
   source_arn    = "${aws_apigatewayv2_api.http.execution_arn}/*/*"
 }
 
+resource "aws_lambda_permission" "api_heartbeat" {
+  statement_id  = "AllowAPIGatewayInvokeHeartbeat"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.heartbeat.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.http.execution_arn}/*/*"
+}
+
 resource "aws_lambda_event_source_mapping" "upload_to_s3_sqs" {
   event_source_arn = var.uploads_queue_arn
   function_name    = aws_lambda_function.upload_to_s3.arn
+}
+
+resource "aws_lambda_event_source_mapping" "heartbeat_processor_sqs" {
+  event_source_arn                   = var.heartbeats_queue_arn
+  function_name                      = aws_lambda_function.heartbeat_processor.arn
+  batch_size                         = 10
+  function_response_types            = ["ReportBatchItemFailures"]
 }
 
 moved {

@@ -9,7 +9,7 @@ services:
       - "5433:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
-      - ./apps/agent-api/db/migrations:/docker-entrypoint-initdb.d:ro
+      - ./apps/agent-web-api/db/migrations:/docker-entrypoint-initdb.d:ro
 
   localstack:
     image: localstack/localstack:2.3
@@ -72,6 +72,12 @@ services:
     build:
       context: ./apps/agent-web-api
       dockerfile: Dockerfile
+    command:
+      - sh
+      - -c
+      - >-
+        node ./node_modules/typeorm/cli.js -d dist/src/db/typeorm.data-source.js migration:run
+        && node dist/src/main.js
     environment:
       PORT: "3100"
 

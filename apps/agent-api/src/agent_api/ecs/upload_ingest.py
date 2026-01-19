@@ -467,7 +467,7 @@ def process_ingest_date(target_date: date | None = None) -> None:
         evidence_enabled = bool(evidence_tables and all(evidence_tables))
         if not evidence_enabled:
             logger.info(
-                "Evidence ingestion disabled (tables missing); run db/migrations/0002_evidence_tables.sql"
+                "Evidence ingestion disabled (tables missing); run apps/agent-web-api/db/migrations/0002_evidence_tables.sql"
             )
 
         cur.execute(
@@ -476,7 +476,7 @@ def process_ingest_date(target_date: date | None = None) -> None:
         installed_software_refresh_enabled = bool(cur.fetchone()[0])
         if not installed_software_refresh_enabled:
             logger.info(
-                "Installed software aggregation disabled (refresh function missing); run db/migrations/0006_installed_software_aggregates.sql"
+                "Installed software aggregation disabled (refresh function missing); run apps/agent-web-api/db/migrations/0006_installed_software_aggregates.sql"
             )
 
         # Mark processed day status table

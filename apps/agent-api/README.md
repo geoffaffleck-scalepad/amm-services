@@ -101,11 +101,11 @@ Defaults from `docker-compose.yml`:
 
 ## Applying Database Migrations
 
-Migrations live in `db/migrations/` and are plain SQL.
+Migrations live in `../agent-web-api/db/migrations/` and are plain SQL.
 
 ### Local (docker-compose)
 
-The Postgres container mounts `./db/migrations` into `/docker-entrypoint-initdb.d`, which means:
+The Postgres container mounts `../agent-web-api/db/migrations` into `/docker-entrypoint-initdb.d`, which means:
 
 - Migrations run automatically **only on first database initialization** (empty data volume).
 - Restarting the container does **not** re-run migrations if the database already exists.
@@ -117,12 +117,12 @@ docker compose down -v
 docker compose up -d db
 ```
 
-This recreates the database and re-applies all migration files in `db/migrations/`.
+This recreates the database and re-applies all migration files in `../agent-web-api/db/migrations/`.
 
 #### Option B: Apply to an existing local DB (non-destructive)
 
 ```bash
-docker exec -i agent-api-db psql -U agent_app -d agent_usage < db/migrations/0002_evidence_tables.sql
+docker exec -i agent-api-db psql -U agent_app -d agent_usage < ../agent-web-api/db/migrations/0002_evidence_tables.sql
 ```
 
 Verify tables exist:
@@ -136,7 +136,7 @@ docker exec -it agent-api-db psql -U agent_app -d agent_usage -c "\\dt"
 Run the SQL file using `psql` from a host that can reach the database:
 
 ```bash
-psql "host=<HOST> port=5432 dbname=<DBNAME> user=<USER> sslmode=require" -f db/migrations/0002_evidence_tables.sql
+psql "host=<HOST> port=5432 dbname=<DBNAME> user=<USER> sslmode=require" -f ../agent-web-api/db/migrations/0002_evidence_tables.sql
 ```
 
 ## Ingestion Pipeline
@@ -165,9 +165,9 @@ In AWS, the S3 bucket is named like `${project_name}-uploads-${environment}-${re
   - `installed_software_events` (immutable events; idempotent insert by `id`)
 
 If the evidence tables do not exist yet, the ingest worker will continue ingesting rollups and will skip evidence
-until `db/migrations/0002_evidence_tables.sql` has been applied. If your environment installed evidence tables
+until `../agent-web-api/db/migrations/0002_evidence_tables.sql` has been applied. If your environment installed evidence tables
 before `ram_total_mb` was added to `device_information`, also apply
-`db/migrations/0003_device_information_ram_total_mb.sql`.
+`../agent-web-api/db/migrations/0003_device_information_ram_total_mb.sql`.
 
 ## Usage Aggregates ("Gold Tables")
 
@@ -178,7 +178,7 @@ The daily ECS ingest task (`src/agent_api/ecs/upload_ingest.py`) writes device-l
 
 It then refreshes API-serving daily aggregates for each affected `activity_date` via:
 
-- `refresh_usage_daily(activity_date)` (SQL in `db/migrations/0005_usage_aggregates_departments.sql`)
+- `refresh_usage_daily(activity_date)` (SQL in `../agent-web-api/db/migrations/0005_usage_aggregates_departments.sql`)
 
 These aggregates are designed to be queried by tenant/day and optionally by user or department without running
 expensive `GROUP BY` queries on raw facts at request time:

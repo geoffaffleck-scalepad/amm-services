@@ -6,6 +6,8 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "migration:run": "node ./node_modules/typeorm/cli.js -d dist/src/db/typeorm.data-source.js migration:run",
+    "migration:run:ts": "typeorm-ts-node-commonjs -d src/db/typeorm.data-source.ts migration:run",
     "start": "node dist/src/main.js",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
@@ -26,6 +28,7 @@
     "pg": "^8.13.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
+    "typeorm": "^0.3.20",
     "uuid": "^10.0.0",
     "zod": "^3.23.8"
   },

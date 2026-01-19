@@ -96,7 +96,7 @@ Services and default ports:
 
 Notes:
 
-- Postgres migrations are mounted from `apps/agent-api/db/migrations` and run **only on first DB initialization** (empty Docker volume).
+- Postgres migrations are stored in `apps/agent-web-api/db/migrations` and run via TypeORM on web API startup.
   - To reset locally (destructive): `docker compose down -v`
 - LocalStack init scripts are mounted from `apps/agent-api/infra/localstack` to create the local SQS queue + S3 bucket.
 

@@ -11,7 +11,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+      - ../agent-web-api/db/migrations:/docker-entrypoint-initdb.d:ro
 
   localstack:
     image: localstack/localstack:2.3

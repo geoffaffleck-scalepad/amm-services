@@ -1,6 +1,6 @@
 # Database Contract (Ingestion RDS)
 
-This service reads and (for org metadata) writes to the ingestion Postgres RDS. **This repo does not run migrations**; the ingestion repo/team owns DDL and applies migrations to the shared database.
+This service reads and (for org metadata) writes to the ingestion Postgres RDS. Migrations are managed via TypeORM and the SQL source-of-truth lives under `db/migrations`.
 
 To keep this service decoupled from table naming, table names are configurable via env vars (see `.env.example`). The schemas below describe the minimum columns this service expects.
 

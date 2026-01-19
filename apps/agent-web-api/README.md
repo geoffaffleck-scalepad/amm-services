@@ -155,7 +155,7 @@ Note: authorization scope is DB-derived from `partner_users` using the Cognito
 
 ## Notes
 
-- Database migrations are owned by the ingestion pipeline/repo; this service treats the DB schema as an external dependency.
+- Database migrations are managed via TypeORM and sourced from `db/migrations` (SQL).
 - Authentication is Cognito JWT validation via JWKS; authorization and partner scope are DB-derived from `partner_users` using the Cognito `sub`.
 
 ## Deployment

@@ -41,104 +41,48 @@ export class DevicesController {
 	    const cursorEpoch = typeof c?.sort_key === 'number' ? (c.sort_key as number) : null;
 	    const cursorDeviceId = typeof c?.id === 'string' ? (c.id as string) : null;
 
-    const baseWhere: string[] = ['tenant_id = $1'];
-    const baseParams: any[] = [tenantId];
-    let p = 2;
+    const result = await this.devices.listDevices({
+      tenantId,
+      status,
+      osName: osFamily ?? os ?? undefined,
+      agentVersion,
+      lastSeenFrom,
+      lastSeenTo,
+      pageSize,
+      cursorEpoch,
+      cursorDeviceId,
+    });
 
-    if (status) {
-      baseWhere.push(`status = $${p++}`);
-      baseParams.push(status);
-    }
-    if (os) {
-      // Treat `os` as an alias for os_name.
-      baseWhere.push(`os_name = $${p++}`);
-      baseParams.push(os);
-    }
-    if (osFamily) {
-      baseWhere.push(`os_name = $${p++}`);
-      baseParams.push(osFamily);
-    }
-    if (agentVersion) {
-      baseWhere.push(`agent_version = $${p++}`);
-      baseParams.push(agentVersion);
-    }
-    if (lastSeenFrom) {
-      baseWhere.push(`last_seen_at_utc >= $${p++}::timestamptz`);
-      baseParams.push(lastSeenFrom);
-    }
-    if (lastSeenTo) {
-      baseWhere.push(`last_seen_at_utc <= $${p++}::timestamptz`);
-      baseParams.push(lastSeenTo);
-    }
+    const data = result.data.map((row) => ({
+      device_id: row.id,
+      tenant_id: row.tenantId,
+      partner_id: row.partnerId,
+      unique_key: row.uniqueKey,
+      name: row.name,
+      status: row.status,
+      installed_at_utc: row.installedAtUtc,
+      last_seen_at_utc: row.lastSeenAtUtc,
+      os_name: row.osName,
+      os_version: row.osVersion,
+      manufacturer: row.manufacturer,
+      model: row.model,
+      ram: row.ram ? Number(row.ram) : null,
+      cpu_cores: row.cpuCores,
+      cpu_model: row.cpuModel,
+      chrome_version: row.chromeVersion,
+      edge_version: row.edgeVersion,
+      firefox_version: row.firefoxVersion,
+      agent_version: row.agentVersion,
+    }));
 
-    const baseWhereSql = baseWhere.length > 0 ? `WHERE ${baseWhere.join(' AND ')}` : '';
-    const countSql = `
-      SELECT COUNT(1)::int AS total_count
-      FROM ${this.devices.devicesTable}
-      ${baseWhereSql}
-    `;
-    const countRes = await this.devices.getPool().query(countSql, baseParams);
-    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
-
-    const where: string[] = [...baseWhere];
-    const params: any[] = [...baseParams];
-    p = params.length + 1;
-
-    // Keyset pagination on (last_seen_epoch desc, id asc).
-    if (cursorEpoch !== null && cursorDeviceId) {
-      where.push(
-        `(
-          COALESCE(EXTRACT(EPOCH FROM last_seen_at_utc) * 1000, 0) < $${p++}
-          OR (
-            COALESCE(EXTRACT(EPOCH FROM last_seen_at_utc) * 1000, 0) = $${p++}
-            AND device_id > $${p++}
-          )
-        )`,
-      );
-      params.push(cursorEpoch, cursorEpoch, cursorDeviceId);
-    }
-
-    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
-    const sql = `
-      SELECT
-        id AS device_id,
-        tenant_id,
-        partner_id,
-        unique_key,
-        name,
-        status,
-        installed_at_utc,
-        last_seen_at_utc,
-        os_name,
-        os_version,
-        manufacturer,
-        model,
-        ram,
-        cpu_cores,
-        cpu_model,
-        chrome_version,
-        edge_version,
-        firefox_version,
-        agent_version,
-        COALESCE(EXTRACT(EPOCH FROM last_seen_at_utc) * 1000, 0) AS last_seen_epoch_ms
-      FROM ${this.devices.devicesTable}
-      ${whereSql}
-      ORDER BY last_seen_epoch_ms DESC, id ASC
-      LIMIT $${p++}
-    `;
-    params.push(pageSize + 1);
-
-    const res = await this.devices.getPool().query(sql, params);
-    const hasMore = res.rows.length > pageSize;
-    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     const nextCursor =
-      hasMore && data.length > 0
-        ? encodeCursor({
-            sort_key: Number(data[data.length - 1].last_seen_epoch_ms),
-            id: data[data.length - 1].device_id,
-          })
-        : null;
-    return { data, total_count: totalCount, next_cursor: nextCursor };
+      result.nextCursor &&
+      encodeCursor({
+        sort_key: result.nextCursor.sort_key,
+        id: result.nextCursor.id,
+      });
+
+    return { data, total_count: result.totalCount, next_cursor: nextCursor ?? null };
   }
 
   @Get('tenants/:tenant_id/devices/:device_id')
@@ -149,33 +93,28 @@ export class DevicesController {
     @Param('device_id') deviceId: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const sql = `
-      SELECT
-        id AS device_id,
-        tenant_id,
-        partner_id,
-        unique_key,
-        name,
-        status,
-        installed_at_utc,
-        last_seen_at_utc,
-        os_name,
-        os_version,
-        manufacturer,
-        model,
-        ram,
-        cpu_cores,
-        cpu_model,
-        chrome_version,
-        edge_version,
-        firefox_version,
-        agent_version
-      FROM ${this.devices.devicesTable}
-      WHERE tenant_id = $1 AND id = $2
-      LIMIT 1
-    `;
-    const res = await this.devices.getPool().query(sql, [tenantId, deviceId]);
-    if (res.rows.length === 0) throw new NotFoundException('Device not found');
-    return res.rows[0];
+    const device = await this.devices.getByTenantAndId(tenantId, deviceId);
+    if (!device) throw new NotFoundException('Device not found');
+    return {
+      device_id: device.id,
+      tenant_id: device.tenantId,
+      partner_id: device.partnerId,
+      unique_key: device.uniqueKey,
+      name: device.name,
+      status: device.status,
+      installed_at_utc: device.installedAtUtc,
+      last_seen_at_utc: device.lastSeenAtUtc,
+      os_name: device.osName,
+      os_version: device.osVersion,
+      manufacturer: device.manufacturer,
+      model: device.model,
+      ram: device.ram ? Number(device.ram) : null,
+      cpu_cores: device.cpuCores,
+      cpu_model: device.cpuModel,
+      chrome_version: device.chromeVersion,
+      edge_version: device.edgeVersion,
+      firefox_version: device.firefoxVersion,
+      agent_version: device.agentVersion,
+    };
   }
 }

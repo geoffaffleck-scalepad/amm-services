@@ -1,15 +1,16 @@
 import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../auth/auth.module';
-import { DatabaseModule } from '../db/database.module';
-import { EnvModule } from '../env/env.module';
+import { TypeOrmModule } from '../db/typeorm.module';
 import { UsersController } from './users.controller';
-import { DirectoryRepository } from './directory.repository';
+import { UsersRepository } from './users.repository';
+import { UserDevicesRepository } from './user-devices.repository';
+import { OrgModule } from '../org/org.module';
 
 @Module({
-  imports: [EnvModule, DatabaseModule, AuthModule],
+  imports: [TypeOrmModule, AuthModule, OrgModule],
   controllers: [UsersController],
-  providers: [DirectoryRepository],
+  providers: [UsersRepository, UserDevicesRepository],
 })
 export class DirectoryModule {}
 

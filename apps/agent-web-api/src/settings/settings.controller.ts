@@ -17,7 +17,6 @@ import type { AuthUser } from '../auth/types';
 import { DevicesRepository } from '../devices/devices.repository';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
 import { parsePageSize } from '../shared/pagination-query';
-import { SettingsRepository } from './settings.repository';
 
 @ApiTags('settings')
 @ApiBearerAuth()
@@ -27,7 +26,6 @@ export class SettingsController {
   constructor(
     private readonly scope: ScopeService,
     private readonly devices: DevicesRepository,
-    private readonly repo: SettingsRepository,
   ) {}
 
   @Get('tenants/:tenant_id/devices/information')
@@ -54,39 +52,14 @@ export class SettingsController {
     const c = decodeCursor(cursor);
     const deviceCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
-    const where: string[] = ['tenant_id = $1'];
-    const params: any[] = [tenantId];
-    let p = 2;
-    if (deviceCursor) {
-      where.push(`device_id > $${p++}`);
-      params.push(deviceCursor);
-    }
-
-    const sql = `
-      SELECT *
-      FROM ${this.repo.devicesTable}
-      WHERE ${where.join(' AND ')}
-      ORDER BY id ASC
-      LIMIT $${p++}
-    `;
-    params.push(pageSize + 1);
-
-    const countRes = await this.repo
-      .getPool()
-      .query(
-        `SELECT COUNT(1)::int AS total_count FROM ${this.repo.devicesTable} WHERE tenant_id = $1`,
-        [tenantId],
-      );
-    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
-
-    const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > pageSize;
-    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
+    const result = await this.devices.listAllByTenant({
+      tenantId,
+      pageSize,
+      cursorId: deviceCursor ?? null,
+    });
     const nextCursor =
-      hasMore && data.length > 0
-        ? encodeCursor({ sort_key: null, id: data[data.length - 1].device_id })
-        : null;
-    return { data, total_count: totalCount, next_cursor: nextCursor };
+      result.nextCursor && encodeCursor({ sort_key: null, id: result.nextCursor.id });
+    return { data: result.data, total_count: result.totalCount, next_cursor: nextCursor ?? null };
   }
 
   @Get('tenants/:tenant_id/devices/:device_id/information')
@@ -104,15 +77,9 @@ export class SettingsController {
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
     await this.devices.assertDeviceInTenant(tenantId, deviceId);
-    const sql = `
-      SELECT *
-      FROM ${this.repo.devicesTable}
-      WHERE tenant_id = $1 AND id = $2
-      LIMIT 1
-    `;
-    const res = await this.repo.getPool().query(sql, [tenantId, deviceId]);
-    if (res.rows.length === 0) throw new NotFoundException('Device information not found');
-    return res.rows[0];
+    const device = await this.devices.getByTenantAndId(tenantId, deviceId);
+    if (!device) throw new NotFoundException('Device information not found');
+    return device;
   }
 
   @Get('tenants/:tenant_id/devices/information/history')
@@ -155,50 +122,19 @@ export class SettingsController {
       cursorUpdatedAtIso = ts || null;
     }
 
-    const where: string[] = [
-      'tenant_id = $1',
-      'updated_at >= $2::timestamptz',
-      'updated_at <= $3::timestamptz',
-    ];
-    const params: any[] = [tenantId, updatedFromUtc, updatedToUtc];
-    let p = 4;
-    if (cursorDeviceId && cursorUpdatedAtIso) {
-      where.push(`(id, updated_at) > ($${p++}::text, $${p++}::timestamptz)`);
-      params.push(cursorDeviceId, cursorUpdatedAtIso);
-    }
-
-    const sql = `
-      SELECT *
-      FROM ${this.repo.devicesTable}
-      WHERE ${where.join(' AND ')}
-      ORDER BY id ASC, updated_at ASC
-      LIMIT $${p++}
-    `;
-    params.push(pageSize + 1);
-
-    const countRes = await this.repo.getPool().query(
-      `
-        SELECT COUNT(1)::int AS total_count
-        FROM ${this.repo.devicesTable}
-        WHERE tenant_id = $1
-          AND updated_at >= $2::timestamptz
-          AND updated_at <= $3::timestamptz
-      `,
-      [tenantId, updatedFromUtc, updatedToUtc],
-    );
-    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
-
-    const res = await this.repo.getPool().query(sql, params);
-    const hasMore = res.rows.length > pageSize;
-    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
+    const result = await this.devices.listUpdatedBetween({
+      tenantId,
+      updatedFrom: updatedFromUtc,
+      updatedTo: updatedToUtc,
+      pageSize,
+      cursor: cursorDeviceId && cursorUpdatedAtIso
+        ? { id: cursorDeviceId, updatedAt: cursorUpdatedAtIso }
+        : null,
+    });
     const next =
-      hasMore && data.length > 0
-        ? encodeCursor({
-            sort_key: null,
-            id: `${data[data.length - 1].id}|${data[data.length - 1].updated_at}`,
-          })
-        : null;
-    return { data, total_count: totalCount, next_cursor: next };
+      result.nextCursor &&
+      encodeCursor({ sort_key: null, id: `${result.nextCursor.id}|${result.nextCursor.updatedAt}` });
+    return { data: result.data, total_count: result.totalCount, next_cursor: next ?? null };
   }
 
   @Get('tenants/:tenant_id/devices/:device_id/information/history')
@@ -223,24 +159,12 @@ export class SettingsController {
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
     await this.devices.assertDeviceInTenant(tenantId, deviceId);
-    const where: string[] = ['tenant_id = $1', 'device_id = $2'];
-    const params: any[] = [tenantId, deviceId];
-    let p = 3;
-    if (updatedFromUtc) {
-      where.push(`updated_at >= $${p++}::timestamptz`);
-      params.push(updatedFromUtc);
-    }
-    if (updatedToUtc) {
-      where.push(`updated_at <= $${p++}::timestamptz`);
-      params.push(updatedToUtc);
-    }
-    const sql = `
-      SELECT *
-      FROM ${this.repo.devicesTable}
-      WHERE ${where.join(' AND ')}
-      ORDER BY updated_at DESC NULLS LAST
-    `;
-    const res = await this.repo.getPool().query(sql, params);
-    return { data: res.rows, total_count: res.rows.length, next_cursor: null };
+    const data = await this.devices.listDeviceUpdatedBetween({
+      tenantId,
+      deviceId,
+      updatedFrom: updatedFromUtc,
+      updatedTo: updatedToUtc,
+    });
+    return { data, total_count: data.length, next_cursor: null };
   }
 }

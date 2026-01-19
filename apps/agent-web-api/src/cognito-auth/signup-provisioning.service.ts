@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { PoolClient } from 'pg';
 import { randomUUID } from 'crypto';
 
-import { OrgRepository } from '../org/org.repository';
+import { PartnersRepository } from '../org/partners.repository';
 import { PartnerUsersRepository } from '../auth/partner-users.repository';
+import { TypeOrmService } from '../db/typeorm.service';
 
 function defaultPartnerNameFromEmail(email: string): string {
   const trimmed = email.trim();
@@ -18,8 +18,9 @@ function defaultPartnerNameFromEmail(email: string): string {
 @Injectable()
 export class SignupProvisioningService {
   constructor(
-    private readonly org: OrgRepository,
+    private readonly partners: PartnersRepository,
     private readonly partnerUsers: PartnerUsersRepository,
+    private readonly typeorm: TypeOrmService,
   ) {}
 
   async provisionPartnerForNewUser(opts: {
@@ -34,9 +35,7 @@ export class SignupProvisioningService {
         ? opts.partnerName.trim()
         : defaultPartnerNameFromEmail(opts.email);
 
-    const client = await this.org.getPool().connect();
-    try {
-      await client.query('BEGIN');
+    await this.typeorm.transaction(async (manager) => {
       await this.partnerUsers.upsert(
         {
           id: partnerUserId,
@@ -48,13 +47,17 @@ export class SignupProvisioningService {
           created_by: partnerUserId,
           updated_by: partnerUserId,
         },
-        client,
+        manager,
       );
-      await this.insertPartner(client, {
-        id: partnerId,
-        name,
-        createdBy: partnerUserId,
-      });
+      await this.partners.create(
+        {
+          id: partnerId,
+          name,
+          status: 'active',
+          createdBy: partnerUserId,
+        },
+        manager,
+      );
       await this.partnerUsers.upsert(
         {
           id: partnerUserId,
@@ -66,27 +69,12 @@ export class SignupProvisioningService {
           created_by: partnerUserId,
           updated_by: partnerUserId,
         },
-        client,
+        manager,
       );
-      await client.query('COMMIT');
-      return { partner_id: partnerId };
-    } catch (e) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      throw e;
-    } finally {
-      client.release();
-    }
+    });
+    return { partner_id: partnerId };
   }
 
-  private async insertPartner(
-    client: PoolClient,
-    partner: { id: string; name: string; createdBy: string },
-  ) {
-    const sql = `
-      INSERT INTO ${this.org.partnersTable} (id, name, status, created_by, updated_by)
-      VALUES ($1, $2, 'active', $3, $3)
-    `;
-    await client.query(sql, [partner.id, partner.name, partner.createdBy]);
-  }
+  // Creation now handled via PartnersRepository.
 }
 

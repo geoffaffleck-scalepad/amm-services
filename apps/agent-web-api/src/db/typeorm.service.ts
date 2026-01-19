@@ -1,0 +1,33 @@
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import type { EntityManager, EntityTarget, Repository } from 'typeorm';
+
+import { AppDataSource } from './typeorm.data-source';
+
+@Injectable()
+export class TypeOrmService implements OnModuleInit, OnModuleDestroy {
+  private readonly dataSource = AppDataSource;
+
+  async onModuleInit() {
+    if (!this.dataSource.isInitialized) {
+      await this.dataSource.initialize();
+    }
+  }
+
+  async onModuleDestroy() {
+    if (this.dataSource.isInitialized) {
+      await this.dataSource.destroy();
+    }
+  }
+
+  getRepository<T>(entity: EntityTarget<T>, manager?: EntityManager): Repository<T> {
+    return manager ? manager.getRepository(entity) : this.dataSource.getRepository(entity);
+  }
+
+  getManager(): EntityManager {
+    return this.dataSource.manager;
+  }
+
+  async transaction<T>(cb: (manager: EntityManager) => Promise<T>): Promise<T> {
+    return this.dataSource.transaction(cb);
+  }
+}

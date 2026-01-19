@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "test": "jest",
     "test:contract": "docker compose -f docker-compose.contract.yml up -d && jest --testRegex \".*\\\\.contract\\\\.spec\\\\.ts$\"",
+    "test:unit": "jest --testPathIgnorePatterns \"\\.contract\\.spec\\.ts$\"",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage"
   },
@@ -37,7 +38,6 @@
     "@nestjs/cli": "^11.0.14",
     "@nestjs/schematics": "^11.0.9",
     "@nestjs/testing": "^11.1.10",
-    "@aws-sdk/client-cognito-identity-provider": "^3.540.0",
     "@types/express": "^4.17.21",
     "@types/jest": "^29.5.14",
     "@types/node": "^20.17.11",

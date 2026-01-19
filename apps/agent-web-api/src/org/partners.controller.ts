@@ -18,9 +18,8 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/types';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
 import { parsePageSize } from '../shared/pagination-query';
-import { OrgRepository } from './org.repository';
+import { PartnersRepository } from './partners.repository';
 import { CreatePartnerDto, UpdatePartnerDto } from './dto';
-import { randomUUID } from 'crypto';
 import { PartnerDto, PartnersListResponseDto } from './responses.dto';
 
 @ApiTags('org')
@@ -28,22 +27,18 @@ import { PartnerDto, PartnersListResponseDto } from './responses.dto';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('internal/v1/partners')
 export class PartnersController {
-  constructor(private readonly org: OrgRepository) {}
+  constructor(private readonly partners: PartnersRepository) {}
 
   @Roles('platform_admin')
   @Post()
   @ApiCreatedResponse({ type: PartnerDto })
   async createPartner(@CurrentUser() user: AuthUser, @Body() body: CreatePartnerDto) {
-    const id = randomUUID();
-    const sql = `
-      INSERT INTO ${this.org.partnersTable} (id, name, status, created_by, updated_by)
-      VALUES ($1, $2, COALESCE($3, 'active'), $4, $4)
-      RETURNING id, name, status
-    `;
-    const res = await this.org
-      .getPool()
-      .query(sql, [id, body.name, body.status ?? null, user.partner_user_id]);
-    return res.rows[0];
+    const created = await this.partners.create({
+      name: body.name,
+      status: body.status ?? null,
+      createdBy: user.partner_user_id,
+    });
+    return { id: created.id, name: created.name, status: created.status };
   }
 
   @Get()
@@ -76,38 +71,21 @@ export class PartnersController {
     }
 
     const baseWhereSql = baseWhere.length > 0 ? `WHERE ${baseWhere.join(' AND ')}` : '';
-    const countRes = await this.org
-      .getPool()
-      .query(`SELECT COUNT(1)::int AS total_count FROM ${this.org.partnersTable} ${baseWhereSql}`, baseParams);
-    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
-
-    const where: string[] = [...baseWhere];
-    const params: any[] = [...baseParams];
-    param = params.length + 1;
-    if (c) {
-      where.push(`(name, id) > ($${param++}, $${param++})`);
-      params.push(c.sort_key, c.id);
-    }
-
-    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
-    const sql = `
-      SELECT id, name, status
-      FROM ${this.org.partnersTable}
-      ${whereSql}
-      ORDER BY name ASC, id ASC
-      LIMIT $${param++}
-    `;
-    params.push(pageSize + 1);
-
-    const res = await this.org.getPool().query(sql, params);
-    const hasMore = res.rows.length > pageSize;
-    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
-    const nextCursor =
-      hasMore && data.length > 0
-        ? encodeCursor({ sort_key: data[data.length - 1].name, id: data[data.length - 1].id })
-        : null;
-
-    return { data, total_count: totalCount, next_cursor: nextCursor };
+    const result = await this.partners.list({
+      status,
+      q,
+      pageSize,
+      cursorName: c?.sort_key ?? null,
+      cursorId: c?.id ?? null,
+      limitToPartnerId: user.role === 'platform_admin' ? null : user.partner_id,
+    });
+    return {
+      data: result.data.map((row) => ({ id: row.id, name: row.name, status: row.status })),
+      total_count: result.totalCount,
+      next_cursor: result.nextCursor
+        ? encodeCursor({ sort_key: result.nextCursor.sort_key, id: result.nextCursor.id })
+        : null,
+    };
   }
 
   @Get(':partner_id')
@@ -116,15 +94,9 @@ export class PartnersController {
     if (user.role !== 'platform_admin' && user.partner_id !== partnerId) {
       throw new NotFoundException('Partner not found');
     }
-    const sql = `
-      SELECT id, name, status
-      FROM ${this.org.partnersTable}
-      WHERE id = $1
-      LIMIT 1
-    `;
-    const res = await this.org.getPool().query(sql, [partnerId]);
-    if (res.rows.length === 0) throw new NotFoundException('Partner not found');
-    return res.rows[0];
+    const partner = await this.partners.getById(partnerId);
+    if (!partner) throw new NotFoundException('Partner not found');
+    return { id: partner.id, name: partner.name, status: partner.status };
   }
 
   @Patch(':partner_id')
@@ -143,32 +115,15 @@ export class PartnersController {
       throw new NotFoundException('Partner not found');
     }
 
-    const sets: string[] = [];
-    const params: any[] = [];
-    let p = 1;
-    if (body.name !== undefined) {
-      sets.push(`name = $${p++}`);
-      params.push(body.name);
-    }
-    if (body.status !== undefined) {
-      sets.push(`status = $${p++}`);
-      params.push(body.status);
-    }
-    if (sets.length === 0) {
+    if (body.name === undefined && body.status === undefined) {
       return this.getPartner(user, partnerId);
     }
-    sets.push(`updated_by = $${p++}`);
-    sets.push(`updated_at = NOW()`);
-    params.push(user.partner_user_id);
-    params.push(partnerId);
-    const sql = `
-      UPDATE ${this.org.partnersTable}
-      SET ${sets.join(', ')}
-      WHERE id = $${p++}
-      RETURNING id, name, status
-    `;
-    const res = await this.org.getPool().query(sql, params);
-    if (res.rows.length === 0) throw new NotFoundException('Partner not found');
-    return res.rows[0];
+    const updated = await this.partners.update(
+      partnerId,
+      { name: body.name, status: body.status },
+      user.partner_user_id,
+    );
+    if (!updated) throw new NotFoundException('Partner not found');
+    return { id: updated.id, name: updated.name, status: updated.status };
   }
 }

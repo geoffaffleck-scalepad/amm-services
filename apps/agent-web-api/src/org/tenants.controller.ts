@@ -19,7 +19,7 @@ import { ScopeService } from '../auth/scope.service';
 import type { AuthUser } from '../auth/types';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
 import { parsePageSize } from '../shared/pagination-query';
-import { OrgRepository } from './org.repository';
+import { TenantsRepository } from './tenants.repository';
 import { CreateTenantDto, UpdateTenantDto } from './dto';
 import { randomUUID } from 'crypto';
 import { TenantDto, TenantsListResponseDto } from './responses.dto';
@@ -30,7 +30,7 @@ import { TenantDto, TenantsListResponseDto } from './responses.dto';
 @Controller('internal/v1')
 export class TenantsController {
   constructor(
-    private readonly org: OrgRepository,
+    private readonly tenants: TenantsRepository,
     private readonly scope: ScopeService,
   ) {}
 
@@ -43,25 +43,20 @@ export class TenantsController {
     @Body() body: CreateTenantDto,
   ) {
     this.scope.assertPartnerInScope(user, partnerId);
-    const id = randomUUID();
-    const sql = `
-      INSERT INTO ${this.org.tenantsTable} (
-        id, partner_id, name, status, config, created_by, updated_by
-      )
-      VALUES ($1, $2, $3, COALESCE($4, 'active'), COALESCE($5, '{}'::jsonb), $6, $6)
-      RETURNING id, partner_id, name, status, config
-    `;
-    const res = await this.org
-      .getPool()
-      .query(sql, [
-        id,
-        partnerId,
-        body.name,
-        body.status ?? null,
-        body.config ?? null,
-        user.partner_user_id,
-      ]);
-    return res.rows[0];
+    const created = await this.tenants.create({
+      partnerId,
+      name: body.name,
+      status: body.status ?? null,
+      config: body.config ?? null,
+      createdBy: user.partner_user_id,
+    });
+    return {
+      id: created.id,
+      partner_id: created.partnerId,
+      name: created.name,
+      status: created.status,
+      config: created.config,
+    };
   }
 
   @Get('partners/:partner_id/tenants')
@@ -91,52 +86,42 @@ export class TenantsController {
       baseParams.push(`%${q}%`);
     }
 
-    const baseWhereSql = `WHERE ${baseWhere.join(' AND ')}`;
-    const countRes = await this.org
-      .getPool()
-      .query(`SELECT COUNT(1)::int AS total_count FROM ${this.org.tenantsTable} ${baseWhereSql}`, baseParams);
-    const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
-
-    const where: string[] = [...baseWhere];
-    const params: any[] = [...baseParams];
-    p = params.length + 1;
-    if (c) {
-      where.push(`(name, id) > ($${p++}, $${p++})`);
-      params.push(c.sort_key, c.id);
-    }
-
-    const sql = `
-      SELECT id, partner_id, name, status, config
-      FROM ${this.org.tenantsTable}
-      WHERE ${where.join(' AND ')}
-      ORDER BY name ASC, id ASC
-      LIMIT $${p++}
-    `;
-    params.push(pageSize + 1);
-
-    const res = await this.org.getPool().query(sql, params);
-    const hasMore = res.rows.length > pageSize;
-    const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
-    const nextCursor =
-      hasMore && data.length > 0
-        ? encodeCursor({ sort_key: data[data.length - 1].name, id: data[data.length - 1].id })
-        : null;
-    return { data, total_count: totalCount, next_cursor: nextCursor };
+    const result = await this.tenants.list({
+      partnerId,
+      status,
+      q,
+      pageSize,
+      cursorName: c?.sort_key ?? null,
+      cursorId: c?.id ?? null,
+    });
+    return {
+      data: result.data.map((row) => ({
+        id: row.id,
+        partner_id: row.partnerId,
+        name: row.name,
+        status: row.status,
+        config: row.config,
+      })),
+      total_count: result.totalCount,
+      next_cursor: result.nextCursor
+        ? encodeCursor({ sort_key: result.nextCursor.sort_key, id: result.nextCursor.id })
+        : null,
+    };
   }
 
   @Get('tenants/:tenant_id')
   @ApiOkResponse({ type: TenantDto })
   async getTenant(@CurrentUser() user: AuthUser, @Param('tenant_id') tenantId: string) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const sql = `
-      SELECT id, partner_id, name, status, config
-      FROM ${this.org.tenantsTable}
-      WHERE id = $1
-      LIMIT 1
-    `;
-    const res = await this.org.getPool().query(sql, [tenantId]);
-    if (res.rows.length === 0) throw new NotFoundException('Tenant not found');
-    return res.rows[0];
+    const tenant = await this.tenants.getById(tenantId);
+    if (!tenant) throw new NotFoundException('Tenant not found');
+    return {
+      id: tenant.id,
+      partner_id: tenant.partnerId,
+      name: tenant.name,
+      status: tenant.status,
+      config: tenant.config,
+    };
   }
 
   @Roles('partner_editor')
@@ -148,35 +133,29 @@ export class TenantsController {
     @Body() body: UpdateTenantDto,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const sets: string[] = [];
-    const params: any[] = [];
-    let p = 1;
-    if (body.name !== undefined) {
-      sets.push(`name = $${p++}`);
-      params.push(body.name);
+    if (
+      body.name === undefined &&
+      body.status === undefined &&
+      body.config === undefined
+    ) {
+      return this.getTenant(user, tenantId);
     }
-    if (body.status !== undefined) {
-      sets.push(`status = $${p++}`);
-      params.push(body.status);
-    }
-    if (body.config !== undefined) {
-      sets.push(`config = $${p++}::jsonb`);
-      params.push(JSON.stringify(body.config));
-    }
-    if (sets.length === 0) return this.getTenant(user, tenantId);
-    sets.push(`updated_by = $${p++}`);
-    sets.push(`updated_at = NOW()`);
-    params.push(user.partner_user_id);
-
-    params.push(tenantId);
-    const sql = `
-      UPDATE ${this.org.tenantsTable}
-      SET ${sets.join(', ')}
-      WHERE id = $${p++}
-      RETURNING id, partner_id, name, status, config
-    `;
-    const res = await this.org.getPool().query(sql, params);
-    if (res.rows.length === 0) throw new NotFoundException('Tenant not found');
-    return res.rows[0];
+    const updated = await this.tenants.update(
+      tenantId,
+      {
+        name: body.name,
+        status: body.status,
+        config: body.config,
+      },
+      user.partner_user_id,
+    );
+    if (!updated) throw new NotFoundException('Tenant not found');
+    return {
+      id: updated.id,
+      partner_id: updated.partnerId,
+      name: updated.name,
+      status: updated.status,
+      config: updated.config,
+    };
   }
 }

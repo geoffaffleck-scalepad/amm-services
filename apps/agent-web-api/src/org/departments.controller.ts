@@ -18,10 +18,9 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ScopeService } from '../auth/scope.service';
 import type { AuthUser } from '../auth/types';
-import { OrgRepository } from './org.repository';
+import { DepartmentsRepository } from './departments.repository';
 import { CreateDepartmentDto, UpdateDepartmentDto } from './dto';
 import { DepartmentDto, DepartmentsListResponseDto } from './responses.dto';
-import { randomUUID } from 'crypto';
 
 @ApiTags('org')
 @ApiBearerAuth()
@@ -29,7 +28,7 @@ import { randomUUID } from 'crypto';
 @Controller('internal/v1')
 export class DepartmentsController {
   constructor(
-    private readonly org: OrgRepository,
+    private readonly departments: DepartmentsRepository,
     private readonly scope: ScopeService,
   ) {}
 
@@ -42,23 +41,18 @@ export class DepartmentsController {
     @Body() body: CreateDepartmentDto,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const sql = `
-      INSERT INTO ${this.org.departmentsTable} (
-        id, tenant_id, name, description, created_by, updated_by
-      )
-      VALUES ($1, $2, $3, $4, $5, $5)
-      RETURNING id, tenant_id, name, description
-    `;
-    const res = await this.org
-      .getPool()
-      .query(sql, [
-        randomUUID(),
-        tenantId,
-        body.name,
-        body.description ?? null,
-        user.partner_user_id,
-      ]);
-    return res.rows[0];
+    const created = await this.departments.create({
+      tenantId,
+      name: body.name,
+      description: body.description ?? null,
+      createdBy: user.partner_user_id,
+    });
+    return {
+      id: created.id,
+      tenant_id: created.tenantId,
+      name: created.name,
+      description: created.description,
+    };
   }
 
   @Get('tenants/:tenant_id/departments')
@@ -68,14 +62,8 @@ export class DepartmentsController {
     @Param('tenant_id') tenantId: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const sql = `
-      SELECT id, tenant_id, name, description
-      FROM ${this.org.departmentsTable}
-      WHERE tenant_id = $1
-      ORDER BY name ASC, id ASC
-    `;
-    const res = await this.org.getPool().query(sql, [tenantId]);
-    return { data: res.rows, total_count: res.rows.length, next_cursor: null };
+    const rows = await this.departments.listByTenant(tenantId);
+    return { data: rows, total_count: rows.length, next_cursor: null };
   }
 
   @Roles('partner_editor')
@@ -88,43 +76,29 @@ export class DepartmentsController {
     @Body() body: UpdateDepartmentDto,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const sets: string[] = [];
-    const params: any[] = [];
-    let p = 1;
-    if (body.name !== undefined) {
-      sets.push(`name = $${p++}`);
-      params.push(body.name);
+    if (body.name === undefined && body.description === undefined) {
+      const existing = await this.departments.getByTenantAndId(tenantId, departmentId);
+      if (!existing) throw new NotFoundException('Department not found');
+      return {
+        id: existing.id,
+        tenant_id: existing.tenantId,
+        name: existing.name,
+        description: existing.description,
+      };
     }
-    if (body.description !== undefined) {
-      sets.push(`description = $${p++}`);
-      params.push(body.description);
-    }
-    if (sets.length === 0) {
-      const existing = await this.org.getPool().query(
-        `
-          SELECT id, tenant_id, name, description
-          FROM ${this.org.departmentsTable}
-          WHERE tenant_id = $1 AND id = $2
-          LIMIT 1
-        `,
-        [tenantId, departmentId],
-      );
-      if (existing.rows.length === 0) throw new NotFoundException('Department not found');
-      return existing.rows[0];
-    }
-    sets.push(`updated_by = $${p++}`);
-    sets.push(`updated_at = NOW()`);
-    params.push(user.partner_user_id);
-    params.push(tenantId, departmentId);
-    const sql = `
-      UPDATE ${this.org.departmentsTable}
-      SET ${sets.join(', ')}
-      WHERE tenant_id = $${p++} AND id = $${p++}
-      RETURNING id, tenant_id, name, description
-    `;
-    const res = await this.org.getPool().query(sql, params);
-    if (res.rows.length === 0) throw new NotFoundException('Department not found');
-    return res.rows[0];
+    const updated = await this.departments.update(
+      tenantId,
+      departmentId,
+      { name: body.name, description: body.description },
+      user.partner_user_id,
+    );
+    if (!updated) throw new NotFoundException('Department not found');
+    return {
+      id: updated.id,
+      tenant_id: updated.tenantId,
+      name: updated.name,
+      description: updated.description,
+    };
   }
 
   @Roles('partner_editor')
@@ -137,11 +111,7 @@ export class DepartmentsController {
     @Param('department_id') departmentId: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const sql = `
-      DELETE FROM ${this.org.departmentsTable}
-      WHERE tenant_id = $1 AND id = $2
-    `;
-    const res = await this.org.getPool().query(sql, [tenantId, departmentId]);
-    if (res.rowCount === 0) throw new NotFoundException('Department not found');
+    const deleted = await this.departments.delete(tenantId, departmentId);
+    if (deleted === 0) throw new NotFoundException('Department not found');
   }
 }

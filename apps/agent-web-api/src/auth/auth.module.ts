@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 
-import { DatabaseModule } from '../db/database.module';
 import { EnvModule } from '../env/env.module';
+import { TypeOrmModule } from '../db/typeorm.module';
 import { AuthService } from './auth.service';
 import { PartnerUsersRepository } from './partner-users.repository';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -10,7 +10,7 @@ import { ScopeService } from './scope.service';
 import { RolesGuard } from './roles.guard';
 
 @Module({
-  imports: [EnvModule, DatabaseModule],
+  imports: [EnvModule, TypeOrmModule],
   providers: [
     AuthService,
     PartnerUsersRepository,

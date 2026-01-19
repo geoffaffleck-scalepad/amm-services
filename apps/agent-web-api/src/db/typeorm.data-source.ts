@@ -97,4 +97,5 @@ export const AppDataSource = new DataSource({
   ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
   migrationsTableName: 'typeorm_migrations',
   migrations: [__dirname + '/migrations/[0-9]*.{ts,js}'],
+  entities: [__dirname + '/entities/*.{ts,js}'],
 });

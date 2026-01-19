@@ -220,7 +220,7 @@ def process_ingest_date(target_date: date | None = None) -> None:
         evidence_enabled = bool(device_info_exists)
         if not evidence_enabled:
             logger.info(
-                "Evidence ingestion disabled (tables missing); run apps/agent-web-api/db/migrations/0002_evidence_tables.sql"
+                "Evidence ingestion disabled (tables missing); run apps/agent-web-api/db/migrations/0001_core_tables.sql"
             )
 
         # Mark processed day status table

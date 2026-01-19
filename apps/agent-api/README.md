@@ -118,7 +118,7 @@ This recreates the database and re-applies all migration files in `../agent-web-
 #### Option B: Apply to an existing local DB (non-destructive)
 
 ```bash
-docker exec -i agent-api-db psql -U agent_app -d agent_usage < ../agent-web-api/db/migrations/0002_evidence_tables.sql
+docker exec -i agent-api-db psql -U agent_app -d agent_usage < ../agent-web-api/db/migrations/0001_core_tables.sql
 ```
 
 Verify tables exist:
@@ -132,7 +132,7 @@ docker exec -it agent-api-db psql -U agent_app -d agent_usage -c "\\dt"
 Run the SQL file using `psql` from a host that can reach the database:
 
 ```bash
-psql "host=<HOST> port=5432 dbname=<DBNAME> user=<USER> sslmode=require" -f ../agent-web-api/db/migrations/0002_evidence_tables.sql
+psql "host=<HOST> port=5432 dbname=<DBNAME> user=<USER> sslmode=require" -f ../agent-web-api/db/migrations/0001_core_tables.sql
 ```
 
 ## Ingestion Pipeline
@@ -155,9 +155,7 @@ In AWS, the S3 bucket is named like `${project_name}-uploads-${environment}-${re
   - `device_information` (latest-by-device snapshot; upserted by `updated_at_utc`)
 
 If the evidence tables do not exist yet, the ingest worker will continue ingesting rollups and will skip evidence
-until `../agent-web-api/db/migrations/0002_evidence_tables.sql` has been applied. If your environment installed evidence tables
-before `ram_total_mb` was added to `device_information`, also apply
-`../agent-web-api/db/migrations/0003_device_information_ram_total_mb.sql`.
+until `../agent-web-api/db/migrations/0001_core_tables.sql` has been applied.
 
 ## Dependency Notes
 

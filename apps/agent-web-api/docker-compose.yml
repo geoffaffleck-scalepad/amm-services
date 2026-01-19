@@ -21,7 +21,7 @@ services:
       - sh
       - -c
       - >-
-        node ./node_modules/typeorm/cli.js -d dist/src/db/typeorm.data-source.js migration:run
+        npm run migration:run
         && node dist/src/main.js
     env_file:
       - .env.docker

@@ -5,8 +5,10 @@ const envSchema = z.object({
   PORT: z.string().optional(),
   LOG_LEVEL: z.string().optional(),
 
-  COGNITO_ISSUER: z.string().min(1),
-  COGNITO_AUDIENCE: z.string().min(1),
+  NODE_ENV: z.string().optional(),
+
+  COGNITO_ISSUER: z.string().min(1).optional(),
+  COGNITO_AUDIENCE: z.string().min(1).optional(),
 
   // Database connection:
   // - Preferred for deploys: DATABASE_URL (often supplied via Secrets Manager)
@@ -56,9 +58,9 @@ const envSchema = z.object({
 
   // Used to encrypt pagination cursors so they are opaque to clients.
   // Must be stable across deploys to allow cursor reuse.
-  PAGINATION_CURSOR_SECRET: z.string().min(16),
+  PAGINATION_CURSOR_SECRET: z.string().min(16).optional(),
 
-  INGESTION_API_BASE_URL: z.string().min(1),
+  INGESTION_API_BASE_URL: z.string().min(1).optional(),
   INGESTION_API_TIMEOUT_MS: z
     .string()
     .optional()
@@ -68,9 +70,24 @@ const envSchema = z.object({
 
 type ParsedEnv = z.infer<typeof envSchema>;
 
-// The runtime environment the application uses. This makes `DATABASE_URL`
-// non-optional because we always derive it from DB parts when it isn't provided.
-export type Env = Omit<ParsedEnv, 'DATABASE_URL'> & { DATABASE_URL: string };
+// The runtime environment the application uses. This makes required fields
+// non-optional because we always derive or default them.
+export type Env = Omit<
+  ParsedEnv,
+  | 'DATABASE_URL'
+  | 'NODE_ENV'
+  | 'COGNITO_ISSUER'
+  | 'COGNITO_AUDIENCE'
+  | 'PAGINATION_CURSOR_SECRET'
+  | 'INGESTION_API_BASE_URL'
+> & {
+  DATABASE_URL: string;
+  NODE_ENV: string;
+  COGNITO_ISSUER: string;
+  COGNITO_AUDIENCE: string;
+  PAGINATION_CURSOR_SECRET: string;
+  INGESTION_API_BASE_URL: string;
+};
 
 @Injectable()
 export class EnvService {
@@ -86,13 +103,41 @@ export class EnvService {
     }
     const raw: ParsedEnv = parsed.data;
 
+    const nodeEnv = raw.NODE_ENV ?? process.env.NODE_ENV ?? 'development';
+
     // Derive DATABASE_URL if it was not provided (local/dev ergonomics).
-    const databaseUrlRaw = raw.DATABASE_URL ?? this.buildDatabaseUrlFromParts(raw);
+    const databaseUrlRaw =
+      raw.DATABASE_URL ?? this.buildDatabaseUrlFromParts(raw, nodeEnv);
     const databaseUrl = this.normalizeDatabaseUrl(databaseUrlRaw, raw);
+
+    const requireOrDefault = <K extends keyof ParsedEnv>(
+      key: K,
+      defaultValue: NonNullable<ParsedEnv[K]>,
+    ): NonNullable<ParsedEnv[K]> => {
+      const value = raw[key];
+      if (value !== undefined && value !== null && String(value).trim().length > 0) {
+        return value as NonNullable<ParsedEnv[K]>;
+      }
+      if (nodeEnv === 'production') {
+        throw new Error(`Invalid environment: ${String(key)} is required`);
+      }
+      return defaultValue;
+    };
 
     this.env = {
       ...raw,
+      NODE_ENV: nodeEnv,
       DATABASE_URL: databaseUrl,
+      COGNITO_ISSUER: requireOrDefault(
+        'COGNITO_ISSUER',
+        'https://cognito-idp.us-east-2.amazonaws.com/us-east-2_vE1jyWqBn',
+      ),
+      COGNITO_AUDIENCE: requireOrDefault('COGNITO_AUDIENCE', 'jldhekp64brvnlq5lp0t7bo91'),
+      PAGINATION_CURSOR_SECRET: requireOrDefault(
+        'PAGINATION_CURSOR_SECRET',
+        'dev-only-change-me-please',
+      ),
+      INGESTION_API_BASE_URL: requireOrDefault('INGESTION_API_BASE_URL', 'http://localhost:8080'),
       DB_TABLE_PARTNER_USERS:
         process.env.DB_TABLE_PARTNER_USERS ??
         process.env.DB_TABLE_ADMIN_USERS ??
@@ -100,12 +145,29 @@ export class EnvService {
     };
   }
 
-  private buildDatabaseUrlFromParts(raw: ParsedEnv): string {
+  private buildDatabaseUrlFromParts(raw: ParsedEnv, nodeEnv: string): string {
     const missing: string[] = [];
-    if (!raw.DB_HOST) missing.push('DB_HOST');
-    if (!raw.DB_NAME) missing.push('DB_NAME');
-    if (!raw.DB_USER) missing.push('DB_USER');
-    if (!raw.DB_PASSWORD) missing.push('DB_PASSWORD');
+    const fallback =
+      nodeEnv === 'production'
+        ? {}
+        : {
+            DB_HOST: 'localhost',
+            DB_PORT: 5433,
+            DB_NAME: 'agent_usage',
+            DB_USER: 'agent_app',
+            DB_PASSWORD: 'agent_password',
+          };
+
+    const host = raw.DB_HOST ?? fallback.DB_HOST;
+    const name = raw.DB_NAME ?? fallback.DB_NAME;
+    const user = raw.DB_USER ?? fallback.DB_USER;
+    const password = raw.DB_PASSWORD ?? fallback.DB_PASSWORD;
+    const port = raw.DB_PORT ?? fallback.DB_PORT ?? 5432;
+
+    if (!host) missing.push('DB_HOST');
+    if (!name) missing.push('DB_NAME');
+    if (!user) missing.push('DB_USER');
+    if (password === undefined) missing.push('DB_PASSWORD');
     if (missing.length > 0) {
       throw new Error(
         `Invalid environment: DATABASE_URL is required, or all of (${missing.join(
@@ -114,19 +176,21 @@ export class EnvService {
       );
     }
 
-    const host = raw.DB_HOST!;
+    const hostValue = host as string;
+    const nameValue = name as string;
+    const userValue = user as string;
+
     const hostForUrl =
-      host.includes(':') && !host.startsWith('[') && !host.endsWith(']')
-        ? `[${host}]`
-        : host;
+      hostValue.includes(':') && !hostValue.startsWith('[') && !hostValue.endsWith(']')
+        ? `[${hostValue}]`
+        : hostValue;
 
     // RFC 3986: username/password should be URL-encoded in a URI.
-    const user = encodeURIComponent(raw.DB_USER!);
-    const pass = encodeURIComponent(raw.DB_PASSWORD!);
-    const db = encodeURIComponent(raw.DB_NAME!);
-    const port = raw.DB_PORT ?? 5432;
+    const userEnc = encodeURIComponent(userValue);
+    const passEnc = encodeURIComponent(password ?? '');
+    const dbEnc = encodeURIComponent(nameValue);
 
-    return `postgres://${user}:${pass}@${hostForUrl}:${port}/${db}`;
+    return `postgres://${userEnc}:${passEnc}@${hostForUrl}:${port}/${dbEnc}`;
   }
 
   private normalizeDatabaseUrl(rawUrl: string, env: ParsedEnv): string {

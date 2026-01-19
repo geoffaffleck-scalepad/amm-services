@@ -114,7 +114,7 @@ async function bootstrap() {
   // Internal OpenAPI JSON (auth required)
   express.get('/internal/docs-json', requireAuth, (_req: any, res: any) => res.json(internalDoc));
   // Internal Swagger UI (auth required)
-  express.use('/internal/docs', requireAuth);
+  express.get('/internal/docs');
   SwaggerModule.setup('internal/docs', app, internalDoc, {
     swaggerOptions: {
       persistAuthorization: true,

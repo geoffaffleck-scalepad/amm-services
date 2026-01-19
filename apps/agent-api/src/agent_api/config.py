@@ -30,6 +30,7 @@ class AwsConfig:
     region: str
     usage_bucket: str
     usage_queue_url: str
+    heartbeat_queue_url: str | None
     sqs_endpoint_url: str | None
     s3_endpoint_url: str | None
 
@@ -37,7 +38,11 @@ class AwsConfig:
 def _load_db_config_from_secret(secret_arn: str) -> DatabaseConfig:
     """Load database connection settings from an RDS-managed Secrets Manager secret."""
     # Use the Lambda/AWS environment region if available.
-    region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "us-east-2"
+    region = (
+        os.environ.get("AWS_REGION")
+        or os.environ.get("AWS_DEFAULT_REGION")
+        or "us-east-2"
+    )
     session = boto3.session.Session(region_name=region)
     client = session.client("secretsmanager")
 
@@ -57,7 +62,11 @@ def _load_db_config_from_secret(secret_arn: str) -> DatabaseConfig:
             f"Secret {secret_arn} did not contain 'host' and DB_HOST env var is not set"
         )
 
-    name = data.get("dbname") or data.get("dbName") or os.environ.get("DB_NAME", "postgres")
+    name = (
+        data.get("dbname")
+        or data.get("dbName")
+        or os.environ.get("DB_NAME", "postgres")
+    )
     port = int(data.get("port") or os.environ.get("DB_PORT", 5432))
     user = data.get("username") or os.environ.get("DB_USER")
     if not user:
@@ -102,6 +111,7 @@ def load_aws_config() -> AwsConfig:
         region=os.environ.get("AWS_REGION", "us-east-2"),
         usage_bucket=_require_env("USAGE_BUCKET"),
         usage_queue_url=_require_env("USAGE_QUEUE_URL"),
+        heartbeat_queue_url=os.environ.get("HEARTBEAT_QUEUE_URL"),
         sqs_endpoint_url=os.environ.get("SQS_ENDPOINT_URL"),
         s3_endpoint_url=os.environ.get("S3_ENDPOINT_URL"),
     )

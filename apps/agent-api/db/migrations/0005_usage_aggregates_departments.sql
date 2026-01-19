@@ -48,7 +48,7 @@ END $$;
 CREATE TABLE IF NOT EXISTS public.user_department_assignments (
   tenant_id text NOT NULL,
   user_key text NOT NULL,
-  department_id bigint NOT NULL,
+  department_id text NOT NULL,
   effective_from date NOT NULL,
   effective_to date NULL,
   created_at_utc timestamptz NOT NULL DEFAULT NOW(),

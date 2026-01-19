@@ -14,7 +14,7 @@ services:
       - ./db/migrations:/docker-entrypoint-initdb.d:ro
 
   localstack:
-    image: localstack/localstack:2.3
+    image: localstack/localstack:3.0
     container_name: localstack
     environment:
       - SERVICES=sqs,s3
@@ -40,6 +40,7 @@ services:
       AWS_REGION: us-east-2
       USAGE_BUCKET: local-usage-bucket
       USAGE_QUEUE_URL: http://localstack:4566/000000000000/local-usage-queue
+      HEARTBEAT_QUEUE_URL: http://localstack:4566/000000000000/local-heartbeat-queue
       SQS_ENDPOINT_URL: http://localstack:4566
       S3_ENDPOINT_URL: http://localstack:4566
       AWS_ACCESS_KEY_ID: test
@@ -67,3 +68,25 @@ services:
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
     command: ["python", "-m", "agent_api.local_upload_worker"]
+
+  heartbeat-worker:
+    build: .
+    container_name: agent-api-heartbeat-worker
+    depends_on:
+      - db
+      - localstack
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: agent_usage
+      DB_USER: agent_app
+      DB_PASSWORD: agent_password
+      AWS_REGION: us-east-2
+      USAGE_BUCKET: local-usage-bucket
+      USAGE_QUEUE_URL: http://localstack:4566/000000000000/local-usage-queue
+      HEARTBEAT_QUEUE_URL: http://localstack:4566/000000000000/local-heartbeat-queue
+      SQS_ENDPOINT_URL: http://localstack:4566
+      S3_ENDPOINT_URL: http://localstack:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    command: ["python", "-m", "agent_api.local_heartbeat_worker"]

@@ -42,7 +42,7 @@ export class TenantsListResponseDto extends CursorPaginatedResponseDto {
 
 export class DepartmentDto {
   @ApiProperty()
-  id!: number;
+  id!: string;
 
   @ApiProperty()
   tenant_id!: string;

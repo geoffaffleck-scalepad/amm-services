@@ -1,11 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
+import { IsArray, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class UpdateUserDto {
   @ApiProperty()
-  @IsInt()
-  @Min(1)
-  department_id!: number;
+  @IsString()
+  @IsNotEmpty()
+  department_id!: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -16,13 +16,13 @@ export class UpdateUserDto {
 
 export class BulkDepartmentAssignDto {
   @ApiProperty()
-  @IsInt()
-  @Min(1)
-  department_id!: number;
+  @IsString()
+  @IsNotEmpty()
+  department_id!: string;
 
   @ApiProperty()
   @IsArray()
   @IsString({ each: true })
-  user_keys!: string[];
+  user_ids!: string[];
 }
 

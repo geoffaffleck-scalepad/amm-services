@@ -4,13 +4,13 @@ import { CursorPaginatedResponseDto } from '../shared/envelopes.dto';
 
 export class UserDirectoryItemDto {
   @ApiProperty()
-  user_key!: string;
+  id!: string;
 
   @ApiProperty({ nullable: true, type: String })
   username!: string | null;
 
-  @ApiProperty({ nullable: true, type: Number })
-  department_id!: number | null;
+  @ApiProperty({ nullable: true, type: String })
+  department_id!: string | null;
 
   @ApiProperty({ nullable: true, type: String })
   department_name!: string | null;

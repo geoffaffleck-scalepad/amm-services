@@ -47,13 +47,13 @@ def _cleanup_expired_cursors(cur) -> None:
         return
 
 
-def _create_cursor(cur, *, tenant_id: str, partner_id: str, created_at_utc: datetime, token_id: str) -> str:
+def _create_cursor(cur, *, tenant_id: str, partner_id: str, created_at: datetime, token_id: str) -> str:
     token = "cur_" + secrets.token_urlsafe(24)
     expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
     payload = {
         "tenant_id": tenant_id,
         "partner_id": partner_id,
-        "created_at_utc": created_at_utc.isoformat(),
+        "created_at": created_at.isoformat(),
         "token_id": token_id,
     }
     cur.execute(
@@ -364,7 +364,7 @@ class EnrollmentTokenMetadata:
     remaining_uses: int | None
     expires_at_utc: datetime | None
     status: str
-    created_at_utc: datetime | None
+    created_at: datetime | None
 
 
 def _row_to_metadata(row: Any, *, now: datetime) -> EnrollmentTokenMetadata:
@@ -379,7 +379,7 @@ def _row_to_metadata(row: Any, *, now: datetime) -> EnrollmentTokenMetadata:
         remaining_uses,
         expires_at_utc,
         status,
-        created_at_utc,
+        created_at,
     ) = row
 
     is_expired = bool(expires_at_utc is not None and expires_at_utc <= now)
@@ -399,7 +399,7 @@ def _row_to_metadata(row: Any, *, now: datetime) -> EnrollmentTokenMetadata:
         remaining_uses=remaining_uses,
         expires_at_utc=expires_at_utc,
         status=status,
-        created_at_utc=created_at_utc,
+        created_at=created_at,
     )
 
 
@@ -467,7 +467,7 @@ def _handle_create(event: LambdaEvent) -> LambdaResponse:
                     token_hash, description,
                     max_uses, remaining_uses,
                     expires_at_utc, status,
-                    created_at_utc
+                    created_at
                 )
                 VALUES (%s, %s, %s, %s,
                         %s,
@@ -550,7 +550,7 @@ def _handle_list(event: LambdaEvent) -> LambdaResponse:
             if payload.get("tenant_id") != tenant_id or payload.get("partner_id") != partner_id:
                 return error_response(HTTPStatus.BAD_REQUEST, "Invalid cursor")
 
-            created_raw = payload.get("created_at_utc")
+            created_raw = payload.get("created_at")
             token_id_raw = payload.get("token_id")
             if not isinstance(created_raw, str) or not isinstance(token_id_raw, str):
                 return error_response(HTTPStatus.BAD_REQUEST, "Invalid cursor")
@@ -568,7 +568,7 @@ def _handle_list(event: LambdaEvent) -> LambdaResponse:
         params: list[Any] = [tenant_id, partner_id, now]
         if cursor_created_at and cursor_token_id:
             # Descending ORDER BY requires "older than" cursor.
-            where.append("(created_at_utc, id) < (%s, %s)")
+            where.append("(created_at, id) < (%s, %s)")
             params.extend([cursor_created_at, cursor_token_id])
 
         cur.execute(
@@ -576,10 +576,10 @@ def _handle_list(event: LambdaEvent) -> LambdaResponse:
             SELECT
                 id, tenant_id, partner_id, site_id,
                 description, token_preview, max_uses, remaining_uses,
-                expires_at_utc, status, created_at_utc
+                expires_at_utc, status, created_at
             FROM enrollment_tokens
             WHERE {" AND ".join(where)}
-            ORDER BY created_at_utc DESC, id DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT %s
             """,
             (*params, page_size + 1),
@@ -599,7 +599,7 @@ def _handle_list(event: LambdaEvent) -> LambdaResponse:
                     cur,
                     tenant_id=tenant_id,
                     partner_id=partner_id,
-                    created_at_utc=last_created_at,
+                    created_at=last_created_at,
                     token_id=last_id,
                 )
 
@@ -657,7 +657,7 @@ def _handle_get(event: LambdaEvent, token_id: str) -> LambdaResponse:
             SELECT
                 id, tenant_id, partner_id, site_id,
                 description, token_preview, max_uses, remaining_uses,
-                expires_at_utc, status, created_at_utc
+                expires_at_utc, status, created_at
             FROM enrollment_tokens
             WHERE id = %s AND tenant_id = %s AND partner_id = %s
             """,

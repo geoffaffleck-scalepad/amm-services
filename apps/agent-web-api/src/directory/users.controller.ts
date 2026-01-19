@@ -46,21 +46,18 @@ export class UsersController {
 	    await this.scope.assertTenantInScope(user, tenantId);
 	    const pageSize = parsePageSize({ pageSizeRaw });
 	    const c = decodeCursor(cursor);
-    const userKeyCursor = typeof c?.id === 'string' ? (c.id as string) : null;
+    const userIdCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
     const baseWhere: string[] = ['u.tenant_id = $1'];
     const baseParams: any[] = [tenantId];
     let p = 2;
 
     if (departmentIdRaw) {
-      const departmentId = Number(departmentIdRaw);
-      if (Number.isFinite(departmentId) && departmentId > 0) {
-        baseWhere.push(`u.department_id = $${p++}`);
-        baseParams.push(departmentId);
-      }
+      baseWhere.push(`u.department_id = $${p++}`);
+      baseParams.push(departmentIdRaw);
     }
     if (q) {
-      baseWhere.push(`(u.user_key ILIKE $${p++} OR u.username ILIKE $${p++})`);
+      baseWhere.push(`(u.id::text ILIKE $${p++} OR u.username ILIKE $${p++})`);
       baseParams.push(`%${q}%`, `%${q}%`);
     }
 
@@ -77,14 +74,14 @@ export class UsersController {
     const where: string[] = [...baseWhere];
     const params: any[] = [...baseParams];
     p = params.length + 1;
-    if (userKeyCursor) {
-      where.push(`u.user_key > $${p++}`);
-      params.push(userKeyCursor);
+    if (userIdCursor) {
+      where.push(`u.id > $${p++}`);
+      params.push(userIdCursor);
     }
 
     const sql = `
       SELECT
-        u.user_key,
+        u.id,
         u.username,
         u.department_id,
         d.name AS department_name
@@ -92,7 +89,7 @@ export class UsersController {
       LEFT JOIN ${this.repo.departmentsTable} d
         ON d.tenant_id = u.tenant_id AND d.id = u.department_id
       WHERE ${where.join(' AND ')}
-      ORDER BY u.user_key ASC
+      ORDER BY u.id ASC
       LIMIT $${p++}
     `;
     params.push(pageSize + 1);
@@ -102,18 +99,18 @@ export class UsersController {
     const data = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     const nextCursor =
       hasMore && data.length > 0
-        ? encodeCursor({ sort_key: null, id: data[data.length - 1].user_key })
+        ? encodeCursor({ sort_key: null, id: data[data.length - 1].id })
         : null;
     return { data, total_count: totalCount, next_cursor: nextCursor };
   }
 
   @Roles('partner_editor')
-  @Patch('tenants/:tenant_id/users/:user_key')
+  @Patch('tenants/:tenant_id/users/:user_id')
   @ApiOkResponse({ type: UserDirectoryItemDto })
   async updateUser(
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
-    @Param('user_key') userKey: string,
+    @Param('user_id') userId: string,
     @Body() body: UpdateUserDto,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
@@ -124,16 +121,16 @@ export class UsersController {
 
       const existing = await client.query(
         `
-          SELECT user_key, username, department_id
+          SELECT id, username, department_id
           FROM ${this.repo.usersTable}
-          WHERE tenant_id = $1 AND user_key = $2
+          WHERE tenant_id = $1 AND id = $2
           LIMIT 1
         `,
-        [tenantId, userKey],
+        [tenantId, userId],
       );
       if (existing.rows.length === 0) throw new NotFoundException('User not found');
 
-      const currentDepartmentId: number | null = existing.rows[0].department_id ?? null;
+      const currentDepartmentId: string | null = existing.rows[0].department_id ?? null;
       const nextDepartmentId = body.department_id;
 
       // Validate department exists (allow if unchanged).
@@ -155,69 +152,41 @@ export class UsersController {
       await client.query(
         `
           UPDATE ${this.repo.usersTable}
-          SET department_id = $1
-          WHERE tenant_id = $2 AND user_key = $3
+          SET department_id = $1,
+              updated_by = $4,
+              updated_at = NOW()
+          WHERE tenant_id = $2 AND id = $3
         `,
-        [nextDepartmentId, tenantId, userKey],
+        [nextDepartmentId, tenantId, userId, user.partner_user_id],
       );
-
-      // SCD-ish history table, effective "today" (DB current_date).
-      if (currentDepartmentId !== nextDepartmentId) {
-        await client.query(
-          `
-            UPDATE ${this.repo.userDepartmentHistoryTable}
-            SET effective_to_date = (CURRENT_DATE - INTERVAL '1 day')::date
-            WHERE tenant_id = $1
-              AND user_key = $2
-              AND effective_to_date IS NULL
-              AND department_id <> $3
-          `,
-          [tenantId, userKey, nextDepartmentId],
-        );
-
-        await client.query(
-          `
-            INSERT INTO ${this.repo.userDepartmentHistoryTable}
-              (tenant_id, user_key, department_id, effective_from_date, effective_to_date)
-            SELECT $1, $2, $3, CURRENT_DATE, NULL
-            WHERE NOT EXISTS (
-              SELECT 1
-              FROM ${this.repo.userDepartmentHistoryTable}
-              WHERE tenant_id = $1
-                AND user_key = $2
-                AND effective_to_date IS NULL
-                AND department_id = $3
-            )
-          `,
-          [tenantId, userKey, nextDepartmentId],
-        );
-      }
 
       if (body.username !== undefined) {
         await client.query(
           `
             UPDATE ${this.repo.usersTable}
-            SET username = $1
-            WHERE tenant_id = $2 AND user_key = $3
+            SET username = $1,
+                updated_by = $4,
+                updated_at = NOW()
+            WHERE tenant_id = $2 AND id = $3
           `,
-          [body.username, tenantId, userKey],
+          [body.username, tenantId, userId, user.partner_user_id],
         );
       }
 
       const updated = await client.query(
         `
           SELECT
-            u.user_key,
+            u.id,
             u.username,
             u.department_id,
             d.name AS department_name
           FROM ${this.repo.usersTable} u
           LEFT JOIN ${this.repo.departmentsTable} d
             ON d.tenant_id = u.tenant_id AND d.id = u.department_id
-          WHERE u.tenant_id = $1 AND u.user_key = $2
+          WHERE u.tenant_id = $1 AND u.id = $2
           LIMIT 1
         `,
-        [tenantId, userKey],
+        [tenantId, userId],
       );
       await client.query('COMMIT');
       return updated.rows[0];
@@ -238,8 +207,8 @@ export class UsersController {
     @Body() body: BulkDepartmentAssignDto,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const distinctUserKeys = Array.from(new Set(body.user_keys.filter((k) => k && k.length > 0)));
-    if (distinctUserKeys.length === 0) {
+    const distinctUserIds = Array.from(new Set(body.user_ids.filter((id) => id && id.length > 0)));
+    if (distinctUserIds.length === 0) {
       return { requested_count: 0, updated_user_count: 0 };
     }
 
@@ -262,50 +231,21 @@ export class UsersController {
       const updated = await client.query(
         `
           UPDATE ${this.repo.usersTable}
-          SET department_id = $1
-          WHERE tenant_id = $2 AND user_key = ANY($3::text[])
-          RETURNING user_key
+          SET department_id = $1,
+              updated_by = $4,
+              updated_at = NOW()
+          WHERE tenant_id = $2 AND id = ANY($3::text[])
+          RETURNING id
         `,
-        [body.department_id, tenantId, distinctUserKeys],
+        [body.department_id, tenantId, distinctUserIds, user.partner_user_id],
       );
 
-      const updatedKeys: string[] = updated.rows.map((r) => r.user_key);
-      if (updatedKeys.length > 0) {
-        await client.query(
-          `
-            UPDATE ${this.repo.userDepartmentHistoryTable}
-            SET effective_to_date = (CURRENT_DATE - INTERVAL '1 day')::date
-            WHERE tenant_id = $1
-              AND user_key = ANY($2::text[])
-              AND effective_to_date IS NULL
-              AND department_id <> $3
-          `,
-          [tenantId, updatedKeys, body.department_id],
-        );
-
-        await client.query(
-          `
-            INSERT INTO ${this.repo.userDepartmentHistoryTable}
-              (tenant_id, user_key, department_id, effective_from_date, effective_to_date)
-            SELECT $1, u.user_key, $2, CURRENT_DATE, NULL
-            FROM (SELECT UNNEST($3::text[]) AS user_key) u
-            WHERE NOT EXISTS (
-              SELECT 1
-              FROM ${this.repo.userDepartmentHistoryTable} h
-              WHERE h.tenant_id = $1
-                AND h.user_key = u.user_key
-                AND h.effective_to_date IS NULL
-                AND h.department_id = $2
-            )
-          `,
-          [tenantId, body.department_id, updatedKeys],
-        );
-      }
+      const updatedIds: string[] = updated.rows.map((r) => r.id);
 
       await client.query('COMMIT');
       return {
-        requested_count: distinctUserKeys.length,
-        updated_user_count: updatedKeys.length,
+        requested_count: distinctUserIds.length,
+        updated_user_count: updatedIds.length,
       };
     } catch (e) {
       await client.query('ROLLBACK');

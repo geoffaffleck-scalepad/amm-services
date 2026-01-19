@@ -33,16 +33,16 @@ export class PartnersController {
   @Roles('platform_admin')
   @Post()
   @ApiCreatedResponse({ type: PartnerDto })
-  async createPartner(@Body() body: CreatePartnerDto) {
+  async createPartner(@CurrentUser() user: AuthUser, @Body() body: CreatePartnerDto) {
     const id = randomUUID();
     const sql = `
-      INSERT INTO ${this.org.partnersTable} (id, name, status)
-      VALUES ($1, $2, COALESCE($3, 'active'))
+      INSERT INTO ${this.org.partnersTable} (id, name, status, created_by, updated_by)
+      VALUES ($1, $2, COALESCE($3, 'active'), $4, $4)
       RETURNING id, name, status
     `;
     const res = await this.org
       .getPool()
-      .query(sql, [id, body.name, body.status ?? null]);
+      .query(sql, [id, body.name, body.status ?? null, user.partner_user_id]);
     return res.rows[0];
   }
 
@@ -157,6 +157,9 @@ export class PartnersController {
     if (sets.length === 0) {
       return this.getPartner(user, partnerId);
     }
+    sets.push(`updated_by = $${p++}`);
+    sets.push(`updated_at = NOW()`);
+    params.push(user.partner_user_id);
     params.push(partnerId);
     const sql = `
       UPDATE ${this.org.partnersTable}

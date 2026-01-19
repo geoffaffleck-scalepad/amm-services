@@ -28,6 +28,7 @@ export class SignupProvisioningService {
     partnerName?: string | null;
   }): Promise<{ partner_id: string }> {
     const partnerId = randomUUID();
+    const partnerUserId = randomUUID();
     const name =
       typeof opts.partnerName === 'string' && opts.partnerName.trim().length > 0
         ? opts.partnerName.trim()
@@ -36,13 +37,34 @@ export class SignupProvisioningService {
     const client = await this.org.getPool().connect();
     try {
       await client.query('BEGIN');
-      await this.insertPartner(client, { id: partnerId, name });
       await this.partnerUsers.upsert(
         {
-          sub: opts.cognitoSub,
+          id: partnerUserId,
+          cognito_id: opts.cognitoSub,
+          name: opts.email,
+          role: 'partner_admin',
+          partner_id: null,
+          status: 'active',
+          created_by: partnerUserId,
+          updated_by: partnerUserId,
+        },
+        client,
+      );
+      await this.insertPartner(client, {
+        id: partnerId,
+        name,
+        createdBy: partnerUserId,
+      });
+      await this.partnerUsers.upsert(
+        {
+          id: partnerUserId,
+          cognito_id: opts.cognitoSub,
+          name: opts.email,
           role: 'partner_admin',
           partner_id: partnerId,
           status: 'active',
+          created_by: partnerUserId,
+          updated_by: partnerUserId,
         },
         client,
       );
@@ -58,13 +80,13 @@ export class SignupProvisioningService {
 
   private async insertPartner(
     client: PoolClient,
-    partner: { id: string; name: string },
+    partner: { id: string; name: string; createdBy: string },
   ) {
     const sql = `
-      INSERT INTO ${this.org.partnersTable} (id, name, status)
-      VALUES ($1, $2, 'active')
+      INSERT INTO ${this.org.partnersTable} (id, name, status, created_by, updated_by)
+      VALUES ($1, $2, 'active', $3, $3)
     `;
-    await client.query(sql, [partner.id, partner.name]);
+    await client.query(sql, [partner.id, partner.name, partner.createdBy]);
   }
 }
 

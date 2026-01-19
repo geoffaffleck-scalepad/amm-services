@@ -63,11 +63,10 @@ export class SettingsController {
     }
 
     const sql = `
-      SELECT DISTINCT ON (device_id)
-        *
-      FROM ${this.repo.deviceInformationTable}
+      SELECT *
+      FROM ${this.repo.devicesTable}
       WHERE ${where.join(' AND ')}
-      ORDER BY device_id ASC, updated_at_utc DESC NULLS LAST
+      ORDER BY id ASC
       LIMIT $${p++}
     `;
     params.push(pageSize + 1);
@@ -75,7 +74,7 @@ export class SettingsController {
     const countRes = await this.repo
       .getPool()
       .query(
-        `SELECT COUNT(DISTINCT device_id)::int AS total_count FROM ${this.repo.deviceInformationTable} WHERE tenant_id = $1`,
+        `SELECT COUNT(1)::int AS total_count FROM ${this.repo.devicesTable} WHERE tenant_id = $1`,
         [tenantId],
       );
     const totalCount = Number(countRes.rows?.[0]?.total_count ?? 0);
@@ -107,9 +106,8 @@ export class SettingsController {
     await this.devices.assertDeviceInTenant(tenantId, deviceId);
     const sql = `
       SELECT *
-      FROM ${this.repo.deviceInformationTable}
-      WHERE tenant_id = $1 AND device_id = $2
-      ORDER BY updated_at_utc DESC NULLS LAST
+      FROM ${this.repo.devicesTable}
+      WHERE tenant_id = $1 AND id = $2
       LIMIT 1
     `;
     const res = await this.repo.getPool().query(sql, [tenantId, deviceId]);
@@ -148,7 +146,7 @@ export class SettingsController {
     const c = decodeCursor(cursor);
     const cursorKey = typeof c?.id === 'string' ? (c.id as string) : null;
 
-    // Cursor is a compound string: "<device_id>|<updated_at_utc_iso>".
+    // Cursor is a compound string: "<device_id>|<updated_at_iso>".
     let cursorDeviceId: string | null = null;
     let cursorUpdatedAtIso: string | null = null;
     if (cursorKey && cursorKey.includes('|')) {
@@ -159,21 +157,21 @@ export class SettingsController {
 
     const where: string[] = [
       'tenant_id = $1',
-      'updated_at_utc >= $2::timestamptz',
-      'updated_at_utc <= $3::timestamptz',
+      'updated_at >= $2::timestamptz',
+      'updated_at <= $3::timestamptz',
     ];
     const params: any[] = [tenantId, updatedFromUtc, updatedToUtc];
     let p = 4;
     if (cursorDeviceId && cursorUpdatedAtIso) {
-      where.push(`(device_id, updated_at_utc) > ($${p++}::text, $${p++}::timestamptz)`);
+      where.push(`(id, updated_at) > ($${p++}::text, $${p++}::timestamptz)`);
       params.push(cursorDeviceId, cursorUpdatedAtIso);
     }
 
     const sql = `
       SELECT *
-      FROM ${this.repo.deviceInformationTable}
+      FROM ${this.repo.devicesTable}
       WHERE ${where.join(' AND ')}
-      ORDER BY device_id ASC, updated_at_utc ASC
+      ORDER BY id ASC, updated_at ASC
       LIMIT $${p++}
     `;
     params.push(pageSize + 1);
@@ -181,10 +179,10 @@ export class SettingsController {
     const countRes = await this.repo.getPool().query(
       `
         SELECT COUNT(1)::int AS total_count
-        FROM ${this.repo.deviceInformationTable}
+        FROM ${this.repo.devicesTable}
         WHERE tenant_id = $1
-          AND updated_at_utc >= $2::timestamptz
-          AND updated_at_utc <= $3::timestamptz
+          AND updated_at >= $2::timestamptz
+          AND updated_at <= $3::timestamptz
       `,
       [tenantId, updatedFromUtc, updatedToUtc],
     );
@@ -197,7 +195,7 @@ export class SettingsController {
       hasMore && data.length > 0
         ? encodeCursor({
             sort_key: null,
-            id: `${data[data.length - 1].device_id}|${data[data.length - 1].updated_at_utc}`,
+            id: `${data[data.length - 1].id}|${data[data.length - 1].updated_at}`,
           })
         : null;
     return { data, total_count: totalCount, next_cursor: next };
@@ -229,18 +227,18 @@ export class SettingsController {
     const params: any[] = [tenantId, deviceId];
     let p = 3;
     if (updatedFromUtc) {
-      where.push(`updated_at_utc >= $${p++}::timestamptz`);
+      where.push(`updated_at >= $${p++}::timestamptz`);
       params.push(updatedFromUtc);
     }
     if (updatedToUtc) {
-      where.push(`updated_at_utc <= $${p++}::timestamptz`);
+      where.push(`updated_at <= $${p++}::timestamptz`);
       params.push(updatedToUtc);
     }
     const sql = `
       SELECT *
-      FROM ${this.repo.deviceInformationTable}
+      FROM ${this.repo.devicesTable}
       WHERE ${where.join(' AND ')}
-      ORDER BY updated_at_utc DESC NULLS LAST
+      ORDER BY updated_at DESC NULLS LAST
     `;
     const res = await this.repo.getPool().query(sql, params);
     return { data: res.rows, total_count: res.rows.length, next_cursor: null };

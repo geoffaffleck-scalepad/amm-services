@@ -41,7 +41,7 @@ export class DevicesController {
 	    const cursorEpoch = typeof c?.sort_key === 'number' ? (c.sort_key as number) : null;
 	    const cursorDeviceId = typeof c?.id === 'string' ? (c.id as string) : null;
 
-    const baseWhere: string[] = [];
+    const baseWhere: string[] = ['tenant_id = $1'];
     const baseParams: any[] = [tenantId];
     let p = 2;
 
@@ -50,13 +50,12 @@ export class DevicesController {
       baseParams.push(status);
     }
     if (os) {
-      // `os` is treated as an alias for `os_family` since device_information
-      // uses os_family/os_version rather than a separate `os` column.
-      baseWhere.push(`os_family = $${p++}`);
+      // Treat `os` as an alias for os_name.
+      baseWhere.push(`os_name = $${p++}`);
       baseParams.push(os);
     }
     if (osFamily) {
-      baseWhere.push(`os_family = $${p++}`);
+      baseWhere.push(`os_name = $${p++}`);
       baseParams.push(osFamily);
     }
     if (agentVersion) {
@@ -74,37 +73,8 @@ export class DevicesController {
 
     const baseWhereSql = baseWhere.length > 0 ? `WHERE ${baseWhere.join(' AND ')}` : '';
     const countSql = `
-      WITH latest AS (
-        SELECT DISTINCT ON (device_id)
-          device_id,
-          os_family AS os,
-          os_version,
-          os_family,
-          tenant_id,
-          partner_id,
-          hostname,
-          os_build,
-          architecture,
-          manufacturer,
-          model,
-          cpu_model,
-          cpu_logical_cores,
-          ram_total_mb,
-          details,
-          updated_at_utc,
-          ingest_date,
-          source_upload_id,
-          details->>'client_device_id' AS client_device_id,
-          details->>'agent_version' AS agent_version,
-          details->>'installed_at_utc' AS installed_at_utc,
-          updated_at_utc AS last_seen_at_utc,
-          details->>'status' AS status
-        FROM ${this.devices.deviceInformationTable}
-        WHERE tenant_id = $1
-        ORDER BY device_id ASC, updated_at_utc DESC NULLS LAST
-      )
       SELECT COUNT(1)::int AS total_count
-      FROM latest
+      FROM ${this.devices.devicesTable}
       ${baseWhereSql}
     `;
     const countRes = await this.devices.getPool().query(countSql, baseParams);
@@ -130,63 +100,30 @@ export class DevicesController {
 
     const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const sql = `
-      WITH latest AS (
-        SELECT DISTINCT ON (device_id)
-          device_id,
-          os_family AS os,
-          os_version,
-          os_family,
-          tenant_id,
-          partner_id,
-          hostname,
-          os_build,
-          architecture,
-          manufacturer,
-          model,
-          cpu_model,
-          cpu_logical_cores,
-          ram_total_mb,
-          details,
-          updated_at_utc,
-          ingest_date,
-          source_upload_id,
-          details->>'client_device_id' AS client_device_id,
-          details->>'agent_version' AS agent_version,
-          details->>'installed_at_utc' AS installed_at_utc,
-          updated_at_utc AS last_seen_at_utc,
-          details->>'status' AS status
-        FROM ${this.devices.deviceInformationTable}
-        WHERE tenant_id = $1
-        ORDER BY device_id ASC, updated_at_utc DESC NULLS LAST
-      )
       SELECT
-        device_id,
-        client_device_id,
-        os,
-        os_version,
-        os_family,
+        id AS device_id,
         tenant_id,
         partner_id,
-        hostname,
-        os_build,
-        architecture,
-        manufacturer,
-        model,
-        cpu_model,
-        cpu_logical_cores,
-        ram_total_mb,
-        details,
-        updated_at_utc,
-        ingest_date,
-        source_upload_id,
-        agent_version,
+        unique_key,
+        name,
+        status,
         installed_at_utc,
         last_seen_at_utc,
-        status,
+        os_name,
+        os_version,
+        manufacturer,
+        model,
+        ram,
+        cpu_cores,
+        cpu_model,
+        chrome_version,
+        edge_version,
+        firefox_version,
+        agent_version,
         COALESCE(EXTRACT(EPOCH FROM last_seen_at_utc) * 1000, 0) AS last_seen_epoch_ms
-      FROM latest
+      FROM ${this.devices.devicesTable}
       ${whereSql}
-      ORDER BY last_seen_epoch_ms DESC, device_id ASC
+      ORDER BY last_seen_epoch_ms DESC, id ASC
       LIMIT $${p++}
     `;
     params.push(pageSize + 1);
@@ -214,32 +151,27 @@ export class DevicesController {
     await this.scope.assertTenantInScope(user, tenantId);
     const sql = `
       SELECT
-        device_id,
-        os_family AS os,
-        os_version,
-        os_family,
+        id AS device_id,
         tenant_id,
         partner_id,
-        hostname,
-        os_build,
-        architecture,
+        unique_key,
+        name,
+        status,
+        installed_at_utc,
+        last_seen_at_utc,
+        os_name,
+        os_version,
         manufacturer,
         model,
+        ram,
+        cpu_cores,
         cpu_model,
-        cpu_logical_cores,
-        ram_total_mb,
-        details,
-        updated_at_utc,
-        ingest_date,
-        source_upload_id,
-        details->>'client_device_id' AS client_device_id,
-        details->>'agent_version' AS agent_version,
-        details->>'installed_at_utc' AS installed_at_utc,
-        updated_at_utc AS last_seen_at_utc,
-        details->>'status' AS status
-      FROM ${this.devices.deviceInformationTable}
-      WHERE tenant_id = $1 AND device_id = $2
-      ORDER BY updated_at_utc DESC NULLS LAST
+        chrome_version,
+        edge_version,
+        firefox_version,
+        agent_version
+      FROM ${this.devices.devicesTable}
+      WHERE tenant_id = $1 AND id = $2
       LIMIT 1
     `;
     const res = await this.devices.getPool().query(sql, [tenantId, deviceId]);

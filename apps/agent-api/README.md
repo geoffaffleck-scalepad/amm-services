@@ -43,7 +43,7 @@ Registers a device and returns a device token.
 
 - Auth: `Authorization: Bearer <enrollment_token>`
 - The request body may include a client/device identifier in `device_id`. If provided, we store it as
-  `devices.client_device_id` (external ID) and return our own internal `device_id` (used for subsequent uploads).
+  `devices.unique_key` (external ID) and return our own internal `device_id` (used for subsequent uploads).
 
 Implementation: `src/agent_api/handlers/devices_register.py`
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from http import HTTPStatus
@@ -74,16 +75,16 @@ def handler(event: LambdaEvent, _context: Any) -> LambdaResponse:
             return error_response(exc.status, exc.message)
 
         # Upsert device:
-        # - If we have a device_id (client_device_id), reuse the existing device row for this tenant if present.
+        # - If we have a device_id (unique_key), reuse the existing device row for this tenant if present.
         # - Otherwise (or if not found), create a new internal device id.
-        device_id = "d_" + secrets.token_hex(12)
+        device_id = str(uuid.uuid4())
         if req.device_id:
             cur.execute(
                 """
                 SELECT id
                 FROM devices
-                WHERE tenant_id = %s AND client_device_id = %s
-                ORDER BY created_at_utc ASC, id ASC
+                WHERE tenant_id = %s AND unique_key = %s
+                ORDER BY created_at ASC, id ASC
                 LIMIT 1
                 """,
                 (enrollment.tenant_id, req.device_id),
@@ -97,15 +98,15 @@ def handler(event: LambdaEvent, _context: Any) -> LambdaResponse:
         cur.execute(
             """
             INSERT INTO devices (
-                id, tenant_id, partner_id, site_id,
-                client_device_id,
-                os, os_version,
+                id, tenant_id, partner_id,
+                unique_key,
+                os_name, os_version,
                 agent_version,
                 installed_at_utc,
                 last_seen_at_utc,
                 status
             )
-            VALUES (%s, %s, %s, %s,
+            VALUES (%s, %s, %s,
                     %s,
                     %s, %s,
                     %s,
@@ -113,17 +114,17 @@ def handler(event: LambdaEvent, _context: Any) -> LambdaResponse:
                     %s,
                     'active')
             ON CONFLICT (id) DO UPDATE
-            SET client_device_id = COALESCE(EXCLUDED.client_device_id, devices.client_device_id),
+            SET unique_key = COALESCE(EXCLUDED.unique_key, devices.unique_key),
                 agent_version = EXCLUDED.agent_version,
-                os = EXCLUDED.os,
+                os_name = EXCLUDED.os_name,
                 os_version = EXCLUDED.os_version,
-                last_seen_at_utc = EXCLUDED.last_seen_at_utc
+                last_seen_at_utc = EXCLUDED.last_seen_at_utc,
+                updated_at = NOW()
             """,
             (
                 device_id,
                 enrollment.tenant_id,
                 enrollment.partner_id,
-                enrollment.site_id,
                 req.device_id,
                 req.os,
                 req.os_version,
@@ -147,7 +148,7 @@ def handler(event: LambdaEvent, _context: Any) -> LambdaResponse:
                     %s, %s, 'active')
             """,
             (
-                "dt_" + secrets.token_hex(8),
+                str(uuid.uuid4()),
                 device_id,
                 enrollment.tenant_id,
                 enrollment.partner_id,

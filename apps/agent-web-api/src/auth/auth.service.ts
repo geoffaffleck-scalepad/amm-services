@@ -53,12 +53,12 @@ export class AuthService {
       throw new UnauthorizedException('Invalid token');
     }
 
-    const sub = typeof payload?.sub === 'string' ? payload.sub : null;
-    if (!sub) throw new UnauthorizedException('Missing sub');
+    const cognitoId = typeof payload?.sub === 'string' ? payload.sub : null;
+    if (!cognitoId) throw new UnauthorizedException('Missing sub');
 
     let partnerUser: AuthUser | null = null;
     try {
-      partnerUser = await this.partnerUsers.getBySub(sub);
+      partnerUser = await this.partnerUsers.getByCognitoId(cognitoId);
     } catch (err: any) {
       // If the DB is unavailable (bad password, network, etc.) we want a stable
       // error for all protected endpoints rather than an opaque 500.

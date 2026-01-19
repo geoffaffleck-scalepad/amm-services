@@ -45,13 +45,22 @@ export class TenantsController {
     this.scope.assertPartnerInScope(user, partnerId);
     const id = randomUUID();
     const sql = `
-      INSERT INTO ${this.org.tenantsTable} (id, partner_id, name, status, config)
-      VALUES ($1, $2, $3, COALESCE($4, 'active'), COALESCE($5, '{}'::jsonb))
+      INSERT INTO ${this.org.tenantsTable} (
+        id, partner_id, name, status, config, created_by, updated_by
+      )
+      VALUES ($1, $2, $3, COALESCE($4, 'active'), COALESCE($5, '{}'::jsonb), $6, $6)
       RETURNING id, partner_id, name, status, config
     `;
     const res = await this.org
       .getPool()
-      .query(sql, [id, partnerId, body.name, body.status ?? null, body.config ?? null]);
+      .query(sql, [
+        id,
+        partnerId,
+        body.name,
+        body.status ?? null,
+        body.config ?? null,
+        user.partner_user_id,
+      ]);
     return res.rows[0];
   }
 
@@ -155,6 +164,9 @@ export class TenantsController {
       params.push(JSON.stringify(body.config));
     }
     if (sets.length === 0) return this.getTenant(user, tenantId);
+    sets.push(`updated_by = $${p++}`);
+    sets.push(`updated_at = NOW()`);
+    params.push(user.partner_user_id);
 
     params.push(tenantId);
     const sql = `

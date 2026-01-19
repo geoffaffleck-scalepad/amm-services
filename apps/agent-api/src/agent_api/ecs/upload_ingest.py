@@ -3,6 +3,7 @@ import io
 import json
 import logging
 import os
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List
 
@@ -307,15 +308,14 @@ def process_ingest_date(target_date: date | None = None) -> None:
                 cur.execute(
                     """
                     INSERT INTO users (
-                        tenant_id, user_key, username, join_type
+                        id, tenant_id, user_key, username
                     )
                     VALUES (%s, %s, %s, %s)
                     ON CONFLICT (tenant_id, user_key) DO UPDATE
-                    SET username = EXCLUDED.username,
-                        join_type = EXCLUDED.join_type
+                    SET username = EXCLUDED.username
                     RETURNING id
                     """,
-                    (tenant_id, user_key, username, join_type),
+                    (str(uuid.uuid4()), tenant_id, user_key, username),
                 )
                 user_id = cur.fetchone()[0]
 

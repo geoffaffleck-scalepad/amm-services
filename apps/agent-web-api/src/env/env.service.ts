@@ -36,9 +36,7 @@ const envSchema = z.object({
   DB_TABLE_TENANTS: z.string().default('tenants'),
   DB_TABLE_DEPARTMENTS: z.string().default('departments'),
   DB_TABLE_USERS: z.string().default('users'),
-  DB_TABLE_USER_DEPARTMENT_HISTORY: z.string().default('user_department_history'),
   DB_TABLE_DEVICES: z.string().default('devices'),
-  DB_TABLE_DEVICE_INFORMATION: z.string().default('device_information'),
   PRIVACY_MIN_GROUP_THRESHOLD: z
     .string()
     .optional()

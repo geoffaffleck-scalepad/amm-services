@@ -21,6 +21,7 @@ import type { AuthUser } from '../auth/types';
 import { OrgRepository } from './org.repository';
 import { CreateDepartmentDto, UpdateDepartmentDto } from './dto';
 import { DepartmentDto, DepartmentsListResponseDto } from './responses.dto';
+import { randomUUID } from 'crypto';
 
 @ApiTags('org')
 @ApiBearerAuth()
@@ -42,13 +43,21 @@ export class DepartmentsController {
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
     const sql = `
-      INSERT INTO ${this.org.departmentsTable} (tenant_id, name, description)
-      VALUES ($1, $2, $3)
+      INSERT INTO ${this.org.departmentsTable} (
+        id, tenant_id, name, description, created_by, updated_by
+      )
+      VALUES ($1, $2, $3, $4, $5, $5)
       RETURNING id, tenant_id, name, description
     `;
     const res = await this.org
       .getPool()
-      .query(sql, [tenantId, body.name, body.description ?? null]);
+      .query(sql, [
+        randomUUID(),
+        tenantId,
+        body.name,
+        body.description ?? null,
+        user.partner_user_id,
+      ]);
     return res.rows[0];
   }
 
@@ -75,14 +84,10 @@ export class DepartmentsController {
   async updateDepartment(
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
-    @Param('department_id') departmentIdRaw: string,
+    @Param('department_id') departmentId: string,
     @Body() body: UpdateDepartmentDto,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const departmentId = Number(departmentIdRaw);
-    if (!Number.isFinite(departmentId) || departmentId <= 0) {
-      throw new NotFoundException('Department not found');
-    }
     const sets: string[] = [];
     const params: any[] = [];
     let p = 1;
@@ -107,6 +112,9 @@ export class DepartmentsController {
       if (existing.rows.length === 0) throw new NotFoundException('Department not found');
       return existing.rows[0];
     }
+    sets.push(`updated_by = $${p++}`);
+    sets.push(`updated_at = NOW()`);
+    params.push(user.partner_user_id);
     params.push(tenantId, departmentId);
     const sql = `
       UPDATE ${this.org.departmentsTable}
@@ -126,13 +134,9 @@ export class DepartmentsController {
   async deleteDepartment(
     @CurrentUser() user: AuthUser,
     @Param('tenant_id') tenantId: string,
-    @Param('department_id') departmentIdRaw: string,
+    @Param('department_id') departmentId: string,
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
-    const departmentId = Number(departmentIdRaw);
-    if (!Number.isFinite(departmentId) || departmentId <= 0) {
-      throw new NotFoundException('Department not found');
-    }
     const sql = `
       DELETE FROM ${this.org.departmentsTable}
       WHERE tenant_id = $1 AND id = $2

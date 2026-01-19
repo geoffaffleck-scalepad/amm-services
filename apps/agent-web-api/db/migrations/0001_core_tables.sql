@@ -1,27 +1,85 @@
--- Core tables for ScalePad Agent API.
--- Baseline schema for new environments (non-idempotent).
+-- Core tables for ScalePad Agent API (non-idempotent baseline).
 
--- Authorization / tenancy mapping used by enrollment token management.
--- This table is intentionally minimal; some environments may have a richer schema.
-CREATE TABLE public.partner_users (
-  id bigserial PRIMARY KEY,
-  sub text NOT NULL,
-  partner_id text NULL,
-  tenant_id text NULL,
-  role text NOT NULL,
+CREATE EXTENSION pgcrypto;
+
+-- Partners (customers).
+CREATE TABLE partners (
+  id uuid PRIMARY KEY,
+  name text NOT NULL,
   status text NOT NULL DEFAULT 'active',
-  created_at_utc timestamptz NOT NULL DEFAULT NOW()
+  created_by uuid NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX partner_users_sub_idx ON public.partner_users (sub);
-CREATE INDEX partner_users_partner_id_idx ON public.partner_users (partner_id);
-CREATE INDEX partner_users_tenant_id_idx ON public.partner_users (tenant_id);
+-- Partner users (admin users).
+CREATE TABLE partner_users (
+  id uuid PRIMARY KEY,
+  name text NULL,
+  cognito_id text NOT NULL UNIQUE,
+  role text NOT NULL,
+  partner_id uuid NULL REFERENCES partners (id) ON DELETE SET NULL,
+  status text NOT NULL DEFAULT 'active',
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE partners
+  ADD CONSTRAINT partners_created_by_fk FOREIGN KEY (created_by)
+  REFERENCES partner_users (id) ON DELETE SET NULL;
+ALTER TABLE partners
+  ADD CONSTRAINT partners_updated_by_fk FOREIGN KEY (updated_by)
+  REFERENCES partner_users (id) ON DELETE SET NULL;
+
+-- Tenants (customer orgs).
+CREATE TABLE tenants (
+  id uuid PRIMARY KEY,
+  partner_id uuid NOT NULL REFERENCES partners (id) ON DELETE CASCADE,
+  name text NOT NULL,
+  status text NOT NULL DEFAULT 'active',
+  config jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+-- Departments.
+CREATE TABLE departments (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  name text NOT NULL,
+  description text NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+-- Users (directory).
+CREATE TABLE users (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  user_key text NOT NULL,
+  department_id uuid NULL REFERENCES departments (id) ON DELETE SET NULL,
+  username text NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX users_tenant_user_key_uniq
+  ON users (tenant_id, user_key);
 
 -- Enrollment tokens (admin-issued) used to register devices.
-CREATE TABLE public.enrollment_tokens (
-  id text PRIMARY KEY,
-  tenant_id text NOT NULL,
-  partner_id text NOT NULL,
+CREATE TABLE enrollment_tokens (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  partner_id uuid NOT NULL REFERENCES partners (id) ON DELETE CASCADE,
   site_id text NULL,
   description text NOT NULL DEFAULT '',
   token_hash text NOT NULL UNIQUE,
@@ -30,138 +88,198 @@ CREATE TABLE public.enrollment_tokens (
   remaining_uses integer NULL,
   expires_at_utc timestamptz NULL,
   status text NOT NULL DEFAULT 'active',
-  created_at_utc timestamptz NOT NULL DEFAULT NOW()
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX enrollment_tokens_tenant_partner_idx
-  ON public.enrollment_tokens (tenant_id, partner_id, created_at_utc DESC);
+  ON enrollment_tokens (tenant_id, partner_id, created_at DESC);
 
 -- Devices registered by agents.
-CREATE TABLE public.devices (
-  id text PRIMARY KEY,
-  tenant_id text NOT NULL,
-  partner_id text NOT NULL,
-  site_id text NULL,
-  client_device_id text NULL,
-  os text NOT NULL,
-  os_version text NULL,
-  agent_version text NOT NULL,
+CREATE TABLE devices (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  partner_id uuid NOT NULL REFERENCES partners (id) ON DELETE CASCADE,
+  unique_key text NULL,
+  name text NULL,
+  status text NULL,
   installed_at_utc timestamptz NULL,
   last_seen_at_utc timestamptz NULL,
-  status text NOT NULL DEFAULT 'active',
-  created_at_utc timestamptz NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX devices_tenant_id_idx ON public.devices (tenant_id);
-CREATE INDEX devices_partner_id_idx ON public.devices (partner_id);
-CREATE INDEX devices_last_seen_at_utc_idx ON public.devices (last_seen_at_utc);
-CREATE UNIQUE INDEX devices_tenant_client_device_id_uniq
-  ON public.devices (tenant_id, client_device_id)
-  WHERE client_device_id IS NOT NULL;
-
--- Device tokens used for authenticated uploads.
-CREATE TABLE public.device_tokens (
-  id text PRIMARY KEY,
-  device_id text NOT NULL REFERENCES public.devices (id) ON DELETE CASCADE,
-  tenant_id text NOT NULL,
-  partner_id text NOT NULL,
-  token_hash text NOT NULL UNIQUE,
-  issued_at_utc timestamptz NOT NULL DEFAULT NOW(),
-  status text NOT NULL DEFAULT 'active'
-);
-
-CREATE INDEX device_tokens_device_id_idx ON public.device_tokens (device_id);
-CREATE INDEX device_tokens_tenant_partner_idx ON public.device_tokens (tenant_id, partner_id);
-
--- Users observed in agent uploads (tenant-scoped).
-CREATE TABLE public.users (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  tenant_id text NOT NULL,
-  user_key text NOT NULL,
-  username text NULL,
-  join_type text NULL,
-  created_at_utc timestamptz NOT NULL DEFAULT NOW(),
-  updated_at_utc timestamptz NOT NULL DEFAULT NOW()
-);
-
-CREATE UNIQUE INDEX users_tenant_user_key_uniq
-  ON public.users (tenant_id, user_key);
-
-CREATE INDEX users_tenant_id_idx ON public.users (tenant_id);
-
--- Latest device posture snapshots.
-CREATE TABLE public.device_information (
-  device_id text PRIMARY KEY,
-  tenant_id text NOT NULL,
-  partner_id text NOT NULL,
-  hostname text NULL,
-  os_family text NULL,
+  os_name text NULL,
   os_version text NULL,
-  os_build text NULL,
-  architecture text NULL,
   manufacturer text NULL,
   model text NULL,
+  ram bigint NULL,
+  cpu_cores integer NULL,
   cpu_model text NULL,
-  cpu_logical_cores integer NULL,
-  ram_total_mb bigint NULL,
-  details jsonb NULL,
-  updated_at_utc timestamptz NOT NULL,
-  ingest_date date NOT NULL,
-  source_upload_id text NULL,
-  created_at_utc timestamptz NOT NULL DEFAULT NOW()
+  chrome_version text NULL,
+  edge_version text NULL,
+  firefox_version text NULL,
+  agent_version text NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX device_information_tenant_id_idx
-  ON public.device_information (tenant_id);
+CREATE INDEX devices_tenant_id_idx ON devices (tenant_id);
+CREATE INDEX devices_partner_id_idx ON devices (partner_id);
+CREATE INDEX devices_last_seen_at_utc_idx ON devices (last_seen_at_utc);
+CREATE UNIQUE INDEX devices_tenant_unique_key_uniq
+  ON devices (tenant_id, unique_key)
+  WHERE unique_key IS NOT NULL;
 
--- Optional: keep department metadata for display.
-CREATE TABLE public.departments (
-  id text NOT NULL,
-  tenant_id text NOT NULL,
-  name text NULL,
-  created_at_utc timestamptz NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (tenant_id, id)
+-- Device tokens used for authenticated uploads.
+CREATE TABLE device_tokens (
+  id uuid PRIMARY KEY,
+  device_id uuid NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  tenant_id uuid NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  partner_id uuid NOT NULL REFERENCES partners (id) ON DELETE CASCADE,
+  token_hash text NOT NULL UNIQUE,
+  issued_at_utc timestamptz NOT NULL DEFAULT NOW(),
+  expires_at_utc timestamptz NULL,
+  status text NOT NULL DEFAULT 'active',
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
--- Prevent overlapping effective date ranges for the same (tenant_id, user_key).
--- Requires btree_gist.
-CREATE EXTENSION btree_gist;
+CREATE INDEX device_tokens_device_id_idx ON device_tokens (device_id);
+CREATE INDEX device_tokens_tenant_partner_idx ON device_tokens (tenant_id, partner_id);
 
--- Effective-dated department assignment (tenant-scoped, by user_key).
-CREATE TABLE public.user_department_assignments (
-  tenant_id text NOT NULL,
-  user_key text NOT NULL,
-  department_id text NOT NULL,
-  effective_from date NOT NULL,
-  effective_to date NULL,
-  created_at_utc timestamptz NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (tenant_id, user_key, effective_from),
-  CONSTRAINT user_department_effective_range_valid CHECK (
-    effective_to IS NULL OR effective_to > effective_from
-  ),
-  CONSTRAINT user_department_department_fk FOREIGN KEY (tenant_id, department_id)
-    REFERENCES public.departments (tenant_id, id),
-  CONSTRAINT user_department_no_overlap
-    EXCLUDE USING gist (
-      tenant_id WITH =,
-      user_key WITH =,
-      daterange(
-        effective_from,
-        COALESCE(effective_to, 'infinity'::date),
-        '[)'
-      ) WITH &&
-    )
+-- User-device map.
+CREATE TABLE user_devices (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  device_id uuid NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX user_department_assignments_lookup_idx
-  ON public.user_department_assignments (tenant_id, user_key, effective_from DESC);
+-- Device information reports.
+CREATE TABLE device_information_report (
+  id uuid PRIMARY KEY,
+  user_device_id uuid NOT NULL REFERENCES user_devices (id) ON DELETE CASCADE,
+  os text NULL,
+  os_version text NULL,
+  timestamp timestamptz NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+-- Catalog categories.
+CREATE TABLE catalog_categories (
+  id uuid PRIMARY KEY,
+  name text NOT NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+-- Catalog applications.
+CREATE TABLE catalog_applications (
+  id uuid PRIMARY KEY,
+  canonical_name text NOT NULL,
+  type text NULL,
+  vendor text NULL,
+  category text NULL,
+  logo text NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+-- Catalog application <-> category join.
+CREATE TABLE catalog_application_catalog_categories (
+  id uuid PRIMARY KEY,
+  catalog_application_id uuid NOT NULL REFERENCES catalog_applications (id) ON DELETE CASCADE,
+  catalog_category_id uuid NOT NULL REFERENCES catalog_categories (id) ON DELETE CASCADE,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+-- URL patterns.
+CREATE TABLE url_patterns (
+  id uuid PRIMARY KEY,
+  pattern text NOT NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+-- Desktop aliases.
+CREATE TABLE desktop_aliases (
+  id uuid PRIMARY KEY,
+  alias text NOT NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+-- Apps.
+CREATE TABLE apps (
+  id uuid PRIMARY KEY,
+  catalog_application_id uuid NOT NULL REFERENCES catalog_applications (id) ON DELETE CASCADE,
+  license_count integer NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+-- Device deployments.
+CREATE TABLE device_deployments (
+  id uuid PRIMARY KEY,
+  device_id uuid NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  enrollment_token_id uuid NOT NULL REFERENCES enrollment_tokens (id) ON DELETE CASCADE,
+  enrollment_date timestamptz NULL,
+  status text NULL,
+  error_logs text[] NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+-- App usage reports (partitioned by activity_date).
+CREATE TABLE app_usage_reports (
+  tenant_id uuid NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  partner_id uuid NOT NULL REFERENCES partners (id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  application_id uuid NOT NULL REFERENCES catalog_applications (id) ON DELETE CASCADE,
+  activity_date date NOT NULL,
+  total_session_count bigint NOT NULL DEFAULT 0,
+  total_active_ms bigint NOT NULL DEFAULT 0,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (tenant_id, activity_date, application_id, user_id)
+) PARTITION BY RANGE (activity_date);
 
 -- Cursor tokens for externally-opaque cursor pagination.
 CREATE TABLE pagination_cursors (
   token TEXT PRIMARY KEY,
   payload JSONB NOT NULL,
-  created_at_utc TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  expires_at_utc TIMESTAMPTZ NOT NULL
+  created_at timestamptz NOT NULL DEFAULT NOW(),
+  expires_at_utc TIMESTAMPTZ NOT NULL,
+  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX idx_pagination_cursors_expires_at_utc

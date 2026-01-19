@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Min } from 'class-validator';
+import { IsIn, IsNotEmpty, IsObject, IsOptional, IsString } from 'class-validator';
 
 export class CreatePartnerDto {
   @ApiProperty()
@@ -87,8 +87,8 @@ export class UpdateDepartmentDto {
 }
 
 export class DepartmentIdParamDto {
-  @IsInt()
-  @Min(1)
-  department_id!: number;
+  @IsString()
+  @IsNotEmpty()
+  department_id!: string;
 }
 

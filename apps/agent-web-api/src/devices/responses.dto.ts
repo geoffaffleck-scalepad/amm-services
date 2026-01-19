@@ -13,26 +13,25 @@ export class DeviceDto {
   partner_id!: string | null;
 
   @ApiProperty({ nullable: true, type: String })
-  hostname!: string | null;
+  unique_key!: string | null;
 
   @ApiProperty({ nullable: true, type: String })
-  client_device_id!: string | null;
+  name!: string | null;
 
-  // Back-compat alias (os == os_family)
   @ApiProperty({ nullable: true, type: String })
-  os!: string | null;
+  status!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, format: 'date-time' })
+  installed_at_utc!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, format: 'date-time' })
+  last_seen_at_utc!: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  os_name!: string | null;
 
   @ApiProperty({ nullable: true, type: String })
   os_version!: string | null;
-
-  @ApiProperty({ nullable: true, type: String })
-  os_family!: string | null;
-
-  @ApiProperty({ nullable: true, type: String })
-  os_build!: string | null;
-
-  @ApiProperty({ nullable: true, type: String })
-  architecture!: string | null;
 
   @ApiProperty({ nullable: true, type: String })
   manufacturer!: string | null;
@@ -40,43 +39,26 @@ export class DeviceDto {
   @ApiProperty({ nullable: true, type: String })
   model!: string | null;
 
+  @ApiProperty({ nullable: true, type: Number })
+  ram!: number | null;
+
+  @ApiProperty({ nullable: true, type: Number })
+  cpu_cores!: number | null;
+
   @ApiProperty({ nullable: true, type: String })
   cpu_model!: string | null;
 
-  @ApiProperty({ nullable: true, type: Number })
-  cpu_logical_cores!: number | null;
+  @ApiProperty({ nullable: true, type: String })
+  chrome_version!: string | null;
 
-  @ApiProperty({ nullable: true, type: Number })
-  ram_total_mb!: number | null;
+  @ApiProperty({ nullable: true, type: String })
+  edge_version!: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  firefox_version!: string | null;
 
   @ApiProperty({ nullable: true, type: String })
   agent_version!: string | null;
-
-  @ApiProperty({ nullable: true, type: String, format: 'date-time' })
-  installed_at_utc!: string | null;
-
-  @ApiProperty({ nullable: true, type: String, format: 'date-time' })
-  updated_at_utc!: string | null;
-
-  @ApiProperty({ nullable: true, type: String, format: 'date' })
-  ingest_date!: string | null;
-
-  @ApiProperty({ nullable: true, type: String })
-  source_upload_id!: string | null;
-
-  @ApiProperty({
-    nullable: true,
-    description: 'Raw details blob from ingestion (shape is not stable).',
-    type: 'object',
-    additionalProperties: true,
-  })
-  details!: Record<string, any> | null;
-
-  @ApiProperty({ nullable: true, type: String, format: 'date-time' })
-  last_seen_at_utc!: string | null;
-
-  @ApiProperty({ nullable: true, type: String })
-  status!: string | null;
 }
 
 export class DevicesListResponseDto extends CursorPaginatedResponseDto {

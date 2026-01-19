@@ -8,11 +8,11 @@ import { safeIdentifier } from '../shared/sql';
 @Injectable()
 export class SettingsRepository {
   private readonly pool: Pool;
-  readonly deviceInformationTable: string;
+  readonly devicesTable: string;
 
   constructor(db: DatabaseService, env: EnvService) {
     this.pool = db.getPool();
-    this.deviceInformationTable = safeIdentifier(env.get('DB_TABLE_DEVICE_INFORMATION'));
+    this.devicesTable = safeIdentifier(env.get('DB_TABLE_DEVICES'));
   }
 
   getPool(): Pool {

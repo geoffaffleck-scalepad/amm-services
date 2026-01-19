@@ -5,6 +5,7 @@ export type Role =
   | 'partner_viewer';
 
 export type AuthUser = {
+  partner_user_id: string;
   sub: string;
   role: Role;
   partner_id: string | null;

@@ -8,11 +8,11 @@ import { safeIdentifier } from '../shared/sql';
 @Injectable()
 export class DevicesRepository {
   private readonly pool: Pool;
-  readonly deviceInformationTable: string;
+  readonly devicesTable: string;
 
   constructor(db: DatabaseService, env: EnvService) {
     this.pool = db.getPool();
-    this.deviceInformationTable = safeIdentifier(env.get('DB_TABLE_DEVICE_INFORMATION'));
+    this.devicesTable = safeIdentifier(env.get('DB_TABLE_DEVICES'));
   }
 
   getPool(): Pool {
@@ -22,8 +22,8 @@ export class DevicesRepository {
   async assertDeviceInTenant(tenantId: string, deviceId: string): Promise<void> {
     const sql = `
       SELECT 1
-      FROM ${this.deviceInformationTable}
-      WHERE tenant_id = $1 AND device_id = $2
+      FROM ${this.devicesTable}
+      WHERE tenant_id = $1 AND id = $2
       LIMIT 1
     `;
     const res = await this.pool.query(sql, [tenantId, deviceId]);

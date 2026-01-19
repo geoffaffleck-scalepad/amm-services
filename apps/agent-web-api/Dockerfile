@@ -1,7 +1,7 @@
 FROM node:20-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --include=dev --no-audit --no-fund && npm cache clean --force
+RUN npm install --include=dev --no-audit --no-fund && npm cache clean --force
 
 FROM node:20-alpine AS build
 WORKDIR /app

@@ -90,6 +90,42 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           role-to-assume: ${{ steps.aws-role.outputs.role_arn }}
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies (for migrations)
+        working-directory: ${{ steps.paths.outputs.agent_web_api_dir }}
+        run: npm install --include=dev --no-audit --no-fund
+
+      - name: Load DATABASE_URL for migrations
+        env:
+          DATABASE_URL_SECRET_ARN: ${{ secrets.DATABASE_URL_SECRET_ARN }}
+          DATABASE_SSL: ${{ secrets.DATABASE_SSL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL_SECRET_ARN}" ]; then
+            echo "Missing DATABASE_URL_SECRET_ARN secret (Secrets Manager ARN)" >&2
+            exit 1
+          fi
+          SECRET_VALUE="$(aws secretsmanager get-secret-value \
+            --secret-id "${DATABASE_URL_SECRET_ARN}" \
+            --query SecretString \
+            --output text)"
+          {
+            echo "DATABASE_URL<<EOF"
+            echo "${SECRET_VALUE}"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+          if [ -n "${DATABASE_SSL:-}" ]; then
+            echo "DATABASE_SSL=${DATABASE_SSL}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run database migrations
+        working-directory: ${{ steps.paths.outputs.agent_web_api_dir }}
+        run: npm run migration:run:ts
+
       - name: Login to Amazon ECR
         id: ecr-login
         uses: aws-actions/amazon-ecr-login@v2

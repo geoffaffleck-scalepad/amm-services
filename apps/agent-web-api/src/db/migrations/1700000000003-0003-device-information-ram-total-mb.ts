@@ -1,6 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-import { runSqlFile } from './sql-migration';
+import { runSqlFile } from '../migration-utils';
 
 export class Migration0003DeviceInformationRamTotalMb1700000000003
   implements MigrationInterface

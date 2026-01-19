@@ -1,6 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-import { runSqlFile } from './sql-migration';
+import { runSqlFile } from '../migration-utils';
 
 export class Migration0002EvidenceTables1700000000002
   implements MigrationInterface

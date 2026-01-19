@@ -1,6 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-import { runSqlFile } from './sql-migration';
+import { runSqlFile } from '../migration-utils';
 
 export class Migration0007DevicesClientDeviceIdUnique1700000000007
   implements MigrationInterface

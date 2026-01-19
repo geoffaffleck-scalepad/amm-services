@@ -48,7 +48,7 @@ END $$;
 CREATE TABLE IF NOT EXISTS public.user_department_assignments (
   tenant_id text NOT NULL,
   user_key text NOT NULL,
-  department_id bigint NOT NULL,
+  department_id text NOT NULL,
   effective_from date NOT NULL,
   effective_to date NULL,
   created_at_utc timestamptz NOT NULL DEFAULT NOW(),
@@ -59,6 +59,46 @@ CREATE TABLE IF NOT EXISTS public.user_department_assignments (
   CONSTRAINT user_department_department_fk FOREIGN KEY (tenant_id, department_id)
     REFERENCES public.departments (tenant_id, id)
 );
+
+DO $$
+BEGIN
+  IF to_regclass('public.user_department_assignments') IS NULL THEN
+    RETURN;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'user_department_department_fk'
+      AND conrelid = 'public.user_department_assignments'::regclass
+  ) THEN
+    ALTER TABLE public.user_department_assignments
+      DROP CONSTRAINT user_department_department_fk;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'user_department_assignments'
+      AND column_name = 'department_id'
+      AND data_type <> 'text'
+  ) THEN
+    ALTER TABLE public.user_department_assignments
+      ALTER COLUMN department_id TYPE text USING department_id::text;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'user_department_department_fk'
+      AND conrelid = 'public.user_department_assignments'::regclass
+  ) THEN
+    ALTER TABLE public.user_department_assignments
+      ADD CONSTRAINT user_department_department_fk FOREIGN KEY (tenant_id, department_id)
+      REFERENCES public.departments (tenant_id, id);
+  END IF;
+END $$;
 
 -- Prevent overlapping effective date ranges for the same (tenant_id, user_key).
 -- This requires btree_gist (available on Postgres/RDS by default in most environments).

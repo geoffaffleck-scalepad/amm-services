@@ -1,6 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-import { runSqlFile } from './sql-migration';
+import { runSqlFile } from '../migration-utils';
 
 export class Migration0004EnrollmentTokensTokenPreview1700000000004
   implements MigrationInterface

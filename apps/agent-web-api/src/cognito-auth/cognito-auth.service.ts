@@ -27,10 +27,16 @@ export class CognitoAuthService {
   private readonly clientId: string;
 
   constructor(env: EnvService) {
-    const issuer = env.get('COGNITO_ISSUER');
-    const region = inferRegionFromIssuer(issuer) ?? process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION;
-    if (!region) throw new Error('Unable to infer AWS region for Cognito auth');
-    this.endpoint = `https://cognito-idp.${region}.amazonaws.com/`;
+    const endpointOverride = env.get('COGNITO_ENDPOINT');
+    if (endpointOverride && endpointOverride.trim().length > 0) {
+      this.endpoint = endpointOverride.endsWith('/') ? endpointOverride : `${endpointOverride}/`;
+    } else {
+      const issuer = env.get('COGNITO_ISSUER');
+      const region =
+        inferRegionFromIssuer(issuer) ?? process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION;
+      if (!region) throw new Error('Unable to infer AWS region for Cognito auth');
+      this.endpoint = `https://cognito-idp.${region}.amazonaws.com/`;
+    }
     this.clientId = env.get('COGNITO_AUDIENCE');
   }
 

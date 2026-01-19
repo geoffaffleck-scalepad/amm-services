@@ -27,6 +27,8 @@ Fill in:
 - To use AWS RDS instead, copy `cp .env.docker.aws.example .env.docker` and set the password.
 - `COGNITO_ISSUER`
 - `COGNITO_AUDIENCE` (Cognito App Client ID)
+- Optional for LocalStack/contract tests:
+  - `COGNITO_ENDPOINT` (e.g. `http://localhost:4566`)
 
 2) Start services:
 

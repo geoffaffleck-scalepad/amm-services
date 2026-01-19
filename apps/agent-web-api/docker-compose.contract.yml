@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: agent_usage
+      POSTGRES_USER: agent_app
+      POSTGRES_PASSWORD: agent_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./docker/db/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent_app -d agent_usage"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  localstack:
+    image: localstack/localstack:3.0
+    environment:
+      SERVICES: cognito-idp
+      DEFAULT_REGION: us-east-2
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-2
+    ports:
+      - "4566:4566"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "curl -sf http://localhost:4566/health | grep -q '\"cognito-idp\": *\"available\"'"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

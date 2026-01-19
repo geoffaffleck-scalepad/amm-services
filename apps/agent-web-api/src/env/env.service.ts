@@ -9,6 +9,7 @@ const envSchema = z.object({
 
   COGNITO_ISSUER: z.string().min(1).optional(),
   COGNITO_AUDIENCE: z.string().min(1).optional(),
+  COGNITO_ENDPOINT: z.string().min(1).optional(),
 
   // Database connection:
   // - Preferred for deploys: DATABASE_URL (often supplied via Secrets Manager)
@@ -64,6 +65,7 @@ export type Env = Omit<
   | 'NODE_ENV'
   | 'COGNITO_ISSUER'
   | 'COGNITO_AUDIENCE'
+  | 'COGNITO_ENDPOINT'
   | 'PAGINATION_CURSOR_SECRET'
   | 'INGESTION_API_BASE_URL'
 > & {
@@ -71,6 +73,7 @@ export type Env = Omit<
   NODE_ENV: string;
   COGNITO_ISSUER: string;
   COGNITO_AUDIENCE: string;
+  COGNITO_ENDPOINT?: string;
   PAGINATION_CURSOR_SECRET: string;
   INGESTION_API_BASE_URL: string;
 };
@@ -119,6 +122,7 @@ export class EnvService {
         'https://cognito-idp.us-east-2.amazonaws.com/us-east-2_vE1jyWqBn',
       ),
       COGNITO_AUDIENCE: requireOrDefault('COGNITO_AUDIENCE', 'jldhekp64brvnlq5lp0t7bo91'),
+      COGNITO_ENDPOINT: raw.COGNITO_ENDPOINT,
       PAGINATION_CURSOR_SECRET: requireOrDefault(
         'PAGINATION_CURSOR_SECRET',
         'dev-only-change-me-please',

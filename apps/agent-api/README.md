@@ -61,7 +61,6 @@ Generic agent upload endpoint (usage rollups + optional evidence streams).
   - `device_information` (object)
   - `device_settings[]` (daily snapshots)
   - `user_settings[]` (daily snapshots)
-  - `installed_software[]` (change events)
 
 Implementation: `src/agent_api/handlers/upload.py`
 
@@ -162,39 +161,11 @@ In AWS, the S3 bucket is named like `${project_name}-uploads-${environment}-${re
   - `device_information` (latest-by-device snapshot; upserted by `updated_at_utc`)
   - `device_settings_daily` (upsert by `(device_id, day_local)`)
   - `user_settings_daily` (upsert by `(device_id, user_key, day_local)`)
-  - `installed_software_events` (immutable events; idempotent insert by `id`)
 
 If the evidence tables do not exist yet, the ingest worker will continue ingesting rollups and will skip evidence
 until `../agent-web-api/db/migrations/0002_evidence_tables.sql` has been applied. If your environment installed evidence tables
 before `ram_total_mb` was added to `device_information`, also apply
 `../agent-web-api/db/migrations/0003_device_information_ram_total_mb.sql`.
-
-## Usage Aggregates ("Gold Tables")
-
-The daily ECS ingest task (`src/agent_api/ecs/upload_ingest.py`) writes device-level facts to:
-
-- `app_activity`
-- `web_activity`
-
-It then refreshes API-serving daily aggregates for each affected `activity_date` via:
-
-- `refresh_usage_daily(activity_date)` (SQL in `../agent-web-api/db/migrations/0005_usage_aggregates_departments.sql`)
-
-These aggregates are designed to be queried by tenant/day and optionally by user or department without running
-expensive `GROUP BY` queries on raw facts at request time:
-
-- `usage_daily_app_tenant`, `usage_daily_app_department`, `usage_daily_app_user`
-- `usage_daily_web_tenant`, `usage_daily_web_department`, `usage_daily_web_user`
-
-### Department at time of activity
-
-Department is evaluated **as-of the `activity_date`** and stamped into the aggregates during refresh using
-effective-dated assignments:
-
-- `user_department_assignments (tenant_id, user_key, department_id, effective_from, effective_to)`
-
-`effective_from` / `effective_to` are `date`s and are compared directly to the agent-reported `day_local`
-(`activity_date`) in the uploaded rollups.
 
 ## Dependency Notes
 

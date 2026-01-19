@@ -323,13 +323,6 @@ All endpoints below require:
   - query filters: `status?`, `os?`, `os_family?`, `agent_version?`, `last_seen_from_utc?`, `last_seen_to_utc?`, `page_size?`, `cursor?`
 - `GET /internal/v1/tenants/:tenant_id/devices/:device_id` (in-scope)
 
-### 3.3.1 Installed software (`installed-software`)
-
-Tenant-scoped read-only view backed by `installed_software_device_apps`.
-
-- `GET /internal/v1/tenants/:tenant_id/devices/installed-software/apps` (in-scope)
-  - query filters: `device_id?`, `app_key?`, `status?`, `page_size?`, `cursor?`
-
 ### 3.4 Settings / evidence (`settings`)
 
 #### Device information (snapshot + history)

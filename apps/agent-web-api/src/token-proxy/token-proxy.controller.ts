@@ -23,7 +23,7 @@ import { EnvService } from '../env/env.service';
 @ApiTags('enrollment-tokens')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('v1')
+@Controller('internal/v1')
 export class TokenProxyController {
   constructor(
     private readonly proxy: TokenProxyService,
@@ -50,54 +50,6 @@ export class TokenProxyController {
     return query.length > 0 ? `${path}?${query}` : path;
   }
 
-  @Roles('partner_editor')
-  @Post('enrollment-tokens')
-  @ApiCreatedResponse({
-    schema: {
-      type: 'object',
-      additionalProperties: true,
-      description: 'Proxied response body from ingestion API.',
-    },
-  })
-  async create(@Req() req: Request, @Res() res: Response, @Body() body: any) {
-    const bearer = (req.header('authorization') ?? '').split(' ')[1];
-    const requestId = (req as any).requestId ?? req.header(REQUEST_ID_HEADER) ?? undefined;
-    const idempotencyHeader = this.env.get('IDEMPOTENCY_KEY_HEADER');
-    const idempotencyKey =
-      req.header(idempotencyHeader) ??
-      req.header('idempotency-key') ??
-      req.header('Idempotency-Key') ??
-      undefined;
-
-    const tenantIdFromQuery =
-      typeof (req.query as any)?.tenant_id === 'string' ? ((req.query as any).tenant_id as string) : undefined;
-    const tenantIdFromBody =
-      typeof body?.tenant_id === 'string' ? (body.tenant_id as string) : undefined;
-    const tenantId = tenantIdFromQuery ?? tenantIdFromBody;
-
-    // Some ingestion deployments require tenant_id in the request body (not just query).
-    const effectiveBody =
-      body && typeof body === 'object'
-        ? { ...(body as Record<string, any>) }
-        : ({} as Record<string, any>);
-    if (tenantId && typeof effectiveBody.tenant_id !== 'string') {
-      effectiveBody.tenant_id = tenantId;
-    }
-
-    const proxied = await this.proxy.forward({
-      method: 'POST',
-      // Some ingestion deployments require tenant_id as a query param even for POST.
-      // Forward it when present (from either query string or body).
-      path: this.forwardPath(req, '/v1/enrollment-tokens', {
-        tenant_id: tenantId,
-      }),
-      bearerToken: bearer,
-      requestId,
-      idempotencyKey,
-      body: effectiveBody,
-    });
-    res.status(proxied.status).set(proxied.headers).send(proxied.body);
-  }
 
   @Roles('partner_editor')
   @Get('enrollment-tokens')
@@ -120,19 +72,5 @@ export class TokenProxyController {
     res.status(proxied.status).set(proxied.headers).send(proxied.body);
   }
 
-  @Roles('partner_editor')
-  @Delete('enrollment-tokens/:token_id')
-  @HttpCode(204)
-  @ApiNoContentResponse({ description: 'Enrollment token revoked.' })
-  async revoke(@Req() req: Request, @Res() res: Response, @Param('token_id') tokenId: string) {
-    const bearer = (req.header('authorization') ?? '').split(' ')[1];
-    const requestId = (req as any).requestId ?? req.header(REQUEST_ID_HEADER) ?? undefined;
-    const proxied = await this.proxy.forward({
-      method: 'DELETE',
-      path: this.forwardPath(req, `/v1/enrollment-tokens/${encodeURIComponent(tokenId)}`),
-      bearerToken: bearer,
-      requestId,
-    });
-    res.status(proxied.status).set(proxied.headers).send(proxied.body);
-  }
+
 }

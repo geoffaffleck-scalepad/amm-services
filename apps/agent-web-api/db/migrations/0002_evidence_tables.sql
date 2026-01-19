@@ -75,28 +75,3 @@ CREATE TABLE IF NOT EXISTS public.user_settings_daily (
 CREATE INDEX IF NOT EXISTS user_settings_daily_tenant_day_idx
   ON public.user_settings_daily (tenant_id, day_local);
 
-CREATE TABLE IF NOT EXISTS public.installed_software_events (
-  id uuid PRIMARY KEY,
-  tenant_id text NOT NULL,
-  partner_id text NOT NULL,
-  device_id text NOT NULL,
-  user_key text NULL,
-  source text NOT NULL,
-  app_key text NOT NULL,
-  bundle_id text NULL,
-  product_code text NULL,
-  app_name text NULL,
-  app_version text NULL,
-  publisher text NULL,
-  observed_at_utc timestamptz NOT NULL,
-  first_seen_at_utc timestamptz NULL,
-  last_seen_at_utc timestamptz NULL,
-  removed_at_utc timestamptz NULL,
-  ingest_date date NOT NULL,
-  source_upload_id text NULL,
-  created_at_utc timestamptz NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS installed_software_events_tenant_observed_idx
-  ON public.installed_software_events (tenant_id, observed_at_utc DESC);
-

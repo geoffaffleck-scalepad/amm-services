@@ -89,47 +89,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_tenant_user_key_uniq
 
 CREATE INDEX IF NOT EXISTS users_tenant_id_idx ON public.users (tenant_id);
 
--- Idempotency tracking for /v1/upload.
-CREATE TABLE IF NOT EXISTS public.usage_idempotency (
-  device_id text NOT NULL,
-  idempotency_key text NOT NULL,
-  body_hash text NOT NULL,
-  status text NOT NULL,
-  first_seen_at_utc timestamptz NOT NULL,
-  last_updated_at_utc timestamptz NOT NULL,
-  PRIMARY KEY (device_id, idempotency_key)
-);
-
--- Upload metadata for raw payloads written to S3.
-CREATE TABLE IF NOT EXISTS public.usage_uploads (
-  id text PRIMARY KEY,
-  tenant_id text NOT NULL,
-  partner_id text NOT NULL,
-  device_id text NOT NULL,
-  schema_version integer NOT NULL,
-  ingest_date date NOT NULL,
-  s3_key text NOT NULL,
-  received_at_utc timestamptz NOT NULL,
-  status text NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS usage_uploads_ingest_date_idx ON public.usage_uploads (ingest_date);
-CREATE INDEX IF NOT EXISTS usage_uploads_tenant_id_idx ON public.usage_uploads (tenant_id);
-
--- Catalog mapping (app_key/domain -> canonical application record).
-CREATE TABLE IF NOT EXISTS public.application_catalog (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  name text NULL,
-  app_keys text[] NOT NULL DEFAULT '{}'::text[],
-  domain_keys text[] NOT NULL DEFAULT '{}'::text[],
-  created_at_utc timestamptz NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS application_catalog_app_keys_gin
-  ON public.application_catalog USING gin (app_keys);
-CREATE INDEX IF NOT EXISTS application_catalog_domain_keys_gin
-  ON public.application_catalog USING gin (domain_keys);
-
 -- Raw-ish daily activity facts (device-level).
 CREATE TABLE IF NOT EXISTS public.app_activity (
   tenant_id text NOT NULL,
@@ -140,7 +99,7 @@ CREATE TABLE IF NOT EXISTS public.app_activity (
   activity_date date NOT NULL,
   app_key text NULL,
   app_name text NULL,
-  application_id bigint NULL REFERENCES public.application_catalog (id),
+  application_id bigint NULL,
   session_count bigint NOT NULL DEFAULT 0,
   total_active_ms bigint NOT NULL DEFAULT 0,
   last_updated_at_utc timestamptz NULL,
@@ -166,7 +125,7 @@ CREATE TABLE IF NOT EXISTS public.web_activity (
   activity_date date NOT NULL,
   browser text NULL,
   domain text NULL,
-  application_id bigint NULL REFERENCES public.application_catalog (id),
+  application_id bigint NULL,
   session_count bigint NOT NULL DEFAULT 0,
   total_active_ms bigint NOT NULL DEFAULT 0,
   last_updated_at_utc timestamptz NULL,
@@ -182,11 +141,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS web_activity_uniq
 CREATE INDEX IF NOT EXISTS web_activity_tenant_date_idx ON public.web_activity (tenant_id, activity_date);
 CREATE INDEX IF NOT EXISTS web_activity_tenant_user_date_idx ON public.web_activity (tenant_id, user_id, activity_date);
 CREATE INDEX IF NOT EXISTS web_activity_tenant_user_key_date_idx ON public.web_activity (tenant_id, user_key, activity_date);
-
--- Ingest bookkeeping for daily ECS runs.
-CREATE TABLE IF NOT EXISTS public.usage_processed_days (
-  ingest_date date PRIMARY KEY,
-  status text NOT NULL,
-  last_run_at_utc timestamptz NOT NULL DEFAULT NOW()
-);
 

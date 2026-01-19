@@ -106,27 +106,6 @@ CREATE TABLE IF NOT EXISTS device_settings_daily (
   PRIMARY KEY (tenant_id, device_id, day_local)
 );
 
-CREATE TABLE IF NOT EXISTS installed_software_device_apps (
-  tenant_id TEXT NOT NULL,
-  device_id TEXT NOT NULL,
-  app_name TEXT NULL,
-  app_key TEXT NULL,
-  app_version TEXT NULL,
-  publisher TEXT NULL,
-  source TEXT NULL,
-  bundle_id TEXT NULL,
-  product_code TEXT NULL,
-  user_keys TEXT[] NULL,
-  status TEXT NULL,
-  devices_installed_count INT NULL,
-  last_observed_at_utc TIMESTAMPTZ NULL,
-  first_seen_at_utc TIMESTAMPTZ NULL,
-  last_seen_at_utc TIMESTAMPTZ NULL,
-  removed_at_utc TIMESTAMPTZ NULL,
-  last_ingest_date DATE NULL,
-  last_source_upload_id TEXT NULL
-);
-
 CREATE TABLE IF NOT EXISTS user_settings_daily (
   tenant_id TEXT NOT NULL,
   device_id TEXT NOT NULL,
@@ -137,16 +116,6 @@ CREATE TABLE IF NOT EXISTS user_settings_daily (
   screen_lock TEXT NULL,
   os_updates TEXT NULL,
   PRIMARY KEY (tenant_id, device_id, user_key, day_local)
-);
-
-CREATE TABLE IF NOT EXISTS application_catalog (
-  id BIGSERIAL PRIMARY KEY,
-  canonical_name TEXT NOT NULL,
-  type TEXT NULL,
-  vendor TEXT NULL,
-  category TEXT NULL,
-  app_keys TEXT[] NULL,
-  domain_keys TEXT[] NULL
 );
 
 -- Serving layer (aggregated)

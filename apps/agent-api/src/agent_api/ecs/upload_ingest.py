@@ -3,7 +3,6 @@ import io
 import json
 import logging
 import os
-import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Set
 
@@ -347,89 +346,6 @@ def _ingest_user_settings_daily(
     )
 
 
-def _ingest_installed_software_events(
-    cur,
-    *,
-    tenant_id: str,
-    partner_id: str,
-    device_id: str,
-    ingest_date: date,
-    source_upload_id: str | None,
-    payload: Dict[str, Any],
-) -> None:
-    events = payload.get("installed_software") or []
-    if not isinstance(events, list) or not events:
-        return
-
-    rows: List[tuple] = []
-    for event in events:
-        if not isinstance(event, dict):
-            continue
-        raw_id = event.get("id")
-        if not raw_id:
-            continue
-        try:
-            # psycopg2 does not always auto-adapt uuid.UUID objects, especially
-            # when bulk inserting with execute_values(). Store a normalized
-            # string representation instead; Postgres will cast to UUID.
-            event_id = str(uuid.UUID(str(raw_id)))
-        except ValueError:
-            continue
-
-        observed_at_utc = _parse_datetime(event.get("observed_at_utc"))
-        if observed_at_utc is None:
-            continue
-
-        source = event.get("source")
-        app_key = event.get("app_key")
-        if not source or not app_key:
-            continue
-
-        rows.append(
-            (
-                event_id,
-                tenant_id,
-                partner_id,
-                device_id,
-                event.get("user_key"),
-                source,
-                app_key,
-                event.get("bundle_id"),
-                event.get("product_code"),
-                event.get("app_name"),
-                event.get("app_version"),
-                event.get("publisher"),
-                observed_at_utc,
-                _parse_datetime(event.get("first_seen_at_utc")),
-                _parse_datetime(event.get("last_seen_at_utc")),
-                _parse_datetime(event.get("removed_at_utc")),
-                ingest_date,
-                source_upload_id,
-            )
-        )
-
-    if not rows:
-        return
-
-    execute_values(
-        cur,
-        """
-        INSERT INTO installed_software_events (
-            id,
-            tenant_id, partner_id, device_id,
-            user_key, source, app_key, bundle_id, product_code,
-            app_name, app_version, publisher,
-            observed_at_utc, first_seen_at_utc, last_seen_at_utc, removed_at_utc,
-            ingest_date, source_upload_id
-        )
-        VALUES %s
-        ON CONFLICT (id) DO NOTHING
-        """,
-        rows,
-        page_size=500,
-    )
-
-
 def process_ingest_date(target_date: date | None = None) -> None:
     aws_cfg = get_aws_config()
     s3_client = get_s3_client()
@@ -442,7 +358,6 @@ def process_ingest_date(target_date: date | None = None) -> None:
     )
 
     affected_dates: Set[date] = set()
-    affected_installed_software_devices: Set[tuple[str, str]] = set()
     objects_seen = 0
     uploads_ingested = 0
     uploads_skipped_unsupported_schema = 0
@@ -459,8 +374,7 @@ def process_ingest_date(target_date: date | None = None) -> None:
             SELECT
                 to_regclass('device_information') IS NOT NULL,
                 to_regclass('device_settings_daily') IS NOT NULL,
-                to_regclass('user_settings_daily') IS NOT NULL,
-                to_regclass('installed_software_events') IS NOT NULL
+                to_regclass('user_settings_daily') IS NOT NULL
             """
         )
         evidence_tables = cur.fetchone()
@@ -468,15 +382,6 @@ def process_ingest_date(target_date: date | None = None) -> None:
         if not evidence_enabled:
             logger.info(
                 "Evidence ingestion disabled (tables missing); run apps/agent-web-api/db/migrations/0002_evidence_tables.sql"
-            )
-
-        cur.execute(
-            "SELECT to_regprocedure('public.refresh_installed_software_device(text,text)') IS NOT NULL"
-        )
-        installed_software_refresh_enabled = bool(cur.fetchone()[0])
-        if not installed_software_refresh_enabled:
-            logger.info(
-                "Installed software aggregation disabled (refresh function missing); run apps/agent-web-api/db/migrations/0006_installed_software_aggregates.sql"
             )
 
         # Mark processed day status table
@@ -610,9 +515,6 @@ def process_ingest_date(target_date: date | None = None) -> None:
 
             # Evidence streams (optional)
             if evidence_enabled:
-                installed_software = payload.get('installed_software') or []
-                if isinstance(installed_software, list) and installed_software:
-                    affected_installed_software_devices.add((tenant_id, device_id))
                 _ingest_device_information(
                     cur,
                     tenant_id=tenant_id,
@@ -632,15 +534,6 @@ def process_ingest_date(target_date: date | None = None) -> None:
                     payload=payload,
                 )
                 _ingest_user_settings_daily(
-                    cur,
-                    tenant_id=tenant_id,
-                    partner_id=partner_id,
-                    device_id=device_id,
-                    ingest_date=target_date,
-                    source_upload_id=source_upload_id,
-                    payload=payload,
-                )
-                _ingest_installed_software_events(
                     cur,
                     tenant_id=tenant_id,
                     partner_id=partner_id,
@@ -804,17 +697,6 @@ def process_ingest_date(target_date: date | None = None) -> None:
                 )
 
             uploads_ingested += 1
-
-        # Refresh gold tables for affected dates
-        for activity_date in affected_dates:
-            cur.execute("SELECT refresh_usage_daily(%s)", (activity_date,))
-
-        if installed_software_refresh_enabled:
-            for tenant_id, device_id in affected_installed_software_devices:
-                cur.execute(
-                    "SELECT public.refresh_installed_software_device(%s, %s)",
-                    (tenant_id, device_id),
-                )
 
         # Mark processed day as complete
         cur.execute(

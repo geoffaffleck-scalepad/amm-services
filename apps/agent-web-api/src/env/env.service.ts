@@ -41,16 +41,6 @@ const envSchema = z.object({
   DB_TABLE_DEVICE_INFORMATION: z.string().default('device_information'),
   DB_TABLE_DEVICE_SETTINGS_DAILY: z.string().default('device_settings_daily'),
   DB_TABLE_USER_SETTINGS_DAILY: z.string().default('user_settings_daily'),
-  DB_TABLE_INSTALLED_SOFTWARE_DEVICE_APPS: z
-    .string()
-    .default('installed_software_device_apps'),
-  DB_TABLE_APP_ACTIVITY_DEPT_DAILY: z.string().default('usage_daily_app_department'),
-  DB_TABLE_APP_ACTIVITY_TENANT_DAILY: z.string().default('usage_daily_app_tenant'),
-  DB_TABLE_WEB_ACTIVITY_DEPT_DAILY: z.string().default('usage_daily_web_department'),
-  DB_TABLE_WEB_ACTIVITY_TENANT_DAILY: z.string().default('usage_daily_web_tenant'),
-  DB_TABLE_DEPT_USAGE_DAILY: z.string().default('department_usage_daily'),
-  DB_TABLE_APPLICATION_CATALOG: z.string().default('application_catalog'),
-
   PRIVACY_MIN_GROUP_THRESHOLD: z
     .string()
     .optional()

@@ -44,6 +44,8 @@ services:
       S3_ENDPOINT_URL: http://localstack:4566
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
+      # Optional: separate bucket for enrollment error logs (defaults to USAGE_BUCKET)
+      # ENROLLMENT_LOGS_BUCKET: local-enrollment-logs-bucket
     ports:
       - "8080:8080"
 

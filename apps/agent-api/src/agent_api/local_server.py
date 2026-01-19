@@ -5,7 +5,13 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
-from .handlers import devices_register, enrollment_tokens, heartbeat, upload
+from .handlers import (
+    devices_register,
+    enrollment_tokens,
+    heartbeat,
+    installation_logs,
+    upload,
+)
 from .logging_config import configure_logging
 from .utils import LambdaEvent, LambdaResponse
 
@@ -132,7 +138,17 @@ async def post_upload(request: Request) -> Response:
 
 @app.post("/v1/heartbeat")
 async def post_heartbeat(request: Request) -> Response:
+    """Handle device heartbeat requests."""
     body = await request.body()
     event = _build_event(request, body)
     result = heartbeat.handler(event, None)
+    return _to_response(result)
+
+
+@app.post("/v1/installation-logs/presigned-url")
+async def post_installation_logs_presigned_url(request: Request) -> Response:
+    """Generate a presigned URL for uploading installation logs."""
+    body = await request.body()
+    event = _build_event(request, body)
+    result = installation_logs.handler(event, None)
     return _to_response(result)

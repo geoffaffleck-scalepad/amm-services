@@ -1,0 +1,198 @@
+name: Agent Web API Terraform
+
+on:
+  push:
+    branches: [main, staging, dev]
+    paths:
+      - "infra/terraform/environments/**/web-api/**"
+      - "infra/terraform/modules/web-api/**"
+      - ".github/workflows/agent-web-api-terraform.yml"
+  pull_request:
+    branches: [main, staging, dev]
+    paths:
+      - "infra/terraform/environments/**/web-api/**"
+      - "infra/terraform/modules/web-api/**"
+      - ".github/workflows/agent-web-api-terraform.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deployment environment (e.g. dev, staging, prod)"
+        required: false
+        default: "dev"
+      action:
+        description: "Terraform action (plan or apply)"
+        required: false
+        default: "apply"
+        type: choice
+        options:
+          - plan
+          - apply
+  workflow_call:
+    inputs:
+      environment:
+        description: "Deployment environment (e.g. dev, staging, prod)"
+        required: false
+        default: "dev"
+        type: string
+    secrets:
+      AWS_OIDC_ROLE_ARN:
+        required: false
+      AWS_ROLE_TO_ASSUME:
+        required: false
+
+env:
+  AWS_REGION: us-east-2
+  TERRAFORM_VERSION: "1.5.7"
+  DEFAULT_ENVIRONMENT: dev
+
+jobs:
+  terraform:
+    name: Terraform ${{ github.event_name == 'pull_request' && 'Plan' || 'Apply' }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Determine environment
+        id: env
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.environment }}" ]; then
+            echo "env_name=${{ inputs.environment }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "env_name=${DEFAULT_ENVIRONMENT}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ github.ref_name }}" ]; then
+            # Map branch to environment (main -> prod is common, but we default to branch name)
+            BRANCH="${{ github.ref_name }}"
+            if [ "$BRANCH" = "main" ]; then
+              echo "env_name=dev" >> "$GITHUB_OUTPUT"
+            else
+              echo "env_name=$BRANCH" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "env_name=${DEFAULT_ENVIRONMENT}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Determine Terraform action
+        id: action
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.action }}" ]; then
+            echo "tf_action=${{ inputs.action }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "tf_action=plan" >> "$GITHUB_OUTPUT"
+          else
+            echo "tf_action=apply" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Select AWS role ARN
+        id: aws-role
+        run: |
+          set -euo pipefail
+          if [ -n "${{ secrets.AWS_OIDC_ROLE_ARN }}" ]; then
+            echo "role_arn=${{ secrets.AWS_OIDC_ROLE_ARN }}" >> "$GITHUB_OUTPUT"
+            echo "role_source=AWS_OIDC_ROLE_ARN" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ secrets.AWS_ROLE_TO_ASSUME }}" ]; then
+            echo "role_arn=${{ secrets.AWS_ROLE_TO_ASSUME }}" >> "$GITHUB_OUTPUT"
+            echo "role_source=AWS_ROLE_TO_ASSUME" >> "$GITHUB_OUTPUT"
+          else
+            echo "Missing AWS_OIDC_ROLE_ARN (preferred) or AWS_ROLE_TO_ASSUME secret" >&2
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve monorepo paths
+        id: paths
+        run: |
+          set -euo pipefail
+          ENV_NAME="${{ steps.env.outputs.env_name }}"
+
+          if [ -d "infra/terraform/environments/${ENV_NAME}/web-api" ]; then
+            BASE=""
+          elif [ -d "scalepad-agent-services/infra/terraform/environments/${ENV_NAME}/web-api" ]; then
+            BASE="scalepad-agent-services/"
+          else
+            echo "Could not find Terraform directory for environment ${ENV_NAME}." >&2
+            echo "Expected: infra/terraform/environments/${ENV_NAME}/web-api" >&2
+            ls -la infra/terraform/environments/ || true
+            exit 1
+          fi
+
+          echo "base=${BASE}" >> "$GITHUB_OUTPUT"
+          echo "tf_dir=${BASE}infra/terraform/environments/${ENV_NAME}/web-api" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ steps.aws-role.outputs.role_arn }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Terraform Format Check
+        working-directory: ${{ steps.paths.outputs.tf_dir }}
+        run: terraform fmt -check -recursive
+        continue-on-error: true
+
+      - name: Terraform Init
+        working-directory: ${{ steps.paths.outputs.tf_dir }}
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        working-directory: ${{ steps.paths.outputs.tf_dir }}
+        run: terraform validate
+
+      - name: Terraform Plan
+        id: plan
+        working-directory: ${{ steps.paths.outputs.tf_dir }}
+        run: |
+          set -euo pipefail
+          terraform plan -input=false -no-color -out=tfplan 2>&1 | tee plan_output.txt
+          echo "plan_exitcode=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+        continue-on-error: true
+
+      - name: Comment PR with Plan
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          PLAN: ${{ steps.plan.outputs.stdout }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const planOutput = fs.readFileSync('${{ steps.paths.outputs.tf_dir }}/plan_output.txt', 'utf8');
+
+            const output = `#### Terraform Plan 📖 \`Agent Web API - ${{ steps.env.outputs.env_name }}\`
+
+            <details><summary>Show Plan</summary>
+
+            \`\`\`terraform
+            ${planOutput.substring(0, 65000)}
+            \`\`\`
+
+            </details>
+
+            *Pushed by: @${{ github.actor }}, Action: \`${{ github.event_name }}\`*`;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: output
+            });
+
+      - name: Terraform Plan Status
+        if: steps.plan.outcome == 'failure'
+        run: exit 1
+
+      - name: Terraform Apply
+        if: steps.action.outputs.tf_action == 'apply' && github.event_name != 'pull_request'
+        working-directory: ${{ steps.paths.outputs.tf_dir }}
+        run: terraform apply -input=false -auto-approve tfplan

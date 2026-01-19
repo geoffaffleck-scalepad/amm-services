@@ -5,7 +5,12 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
-from .handlers import devices_register, enrollment_tokens, upload
+from .handlers import (
+    devices_register,
+    enrollment_tokens,
+    installation_logs,
+    upload,
+)
 from .logging_config import configure_logging
 from .utils import LambdaEvent, LambdaResponse
 
@@ -125,4 +130,12 @@ async def post_upload(request: Request) -> Response:
     body = await request.body()
     event = _build_event(request, body)
     result = upload.handler(event, None)
+    return _to_response(result)
+
+
+@app.post("/v1/installation-logs/presigned-url")
+async def post_installation_logs_presigned_url(request: Request) -> Response:
+    body = await request.body()
+    event = _build_event(request, body)
+    result = installation_logs.handler(event, None)
     return _to_response(result)

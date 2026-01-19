@@ -185,10 +185,11 @@ jobs:
           DEVICES_FN="${PROJECT_NAME}-devices-register-${ENV_NAME}"
           UPLOAD_FN="${PROJECT_NAME}-upload-${ENV_NAME}"
           UPLOAD_TO_S3_FN="${PROJECT_NAME}-upload-to-s3-${ENV_NAME}"
+          INSTALLATION_LOGS_FN="${PROJECT_NAME}-installation-logs-${ENV_NAME}"
 
           echo "Deploying Lambda functions to environment: ${ENV_NAME}"
 
-          for FN in "$ENROLLMENT_FN" "$DEVICES_FN" "$UPLOAD_FN" "$UPLOAD_TO_S3_FN"; do
+          for FN in "$ENROLLMENT_FN" "$DEVICES_FN" "$UPLOAD_FN" "$UPLOAD_TO_S3_FN" "$INSTALLATION_LOGS_FN"; do
             echo "Updating function code for ${FN}..."
             aws lambda update-function-code \
               --region "${AWS_REGION}" \

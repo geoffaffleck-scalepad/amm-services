@@ -57,10 +57,7 @@ Generic agent upload endpoint (usage rollups + optional evidence streams).
   - `upload_id`
   - `device_id`
 - Optional payload fields:
-  - `app_rollups[]`, `web_rollups[]`
   - `device_information` (object)
-  - `device_settings[]` (daily snapshots)
-  - `user_settings[]` (daily snapshots)
 
 Implementation: `src/agent_api/handlers/upload.py`
 
@@ -154,13 +151,8 @@ In AWS, the S3 bucket is named like `${project_name}-uploads-${environment}-${re
 `src/agent_api/ecs/upload_ingest.py` runs once per day and:
 
 - loads all S3 objects for an `ingest_date` (defaults to “yesterday UTC”)
-- writes usage rollups to:
-  - `app_activity`
-  - `web_activity`
 - writes evidence streams (when the migration is applied) to:
   - `device_information` (latest-by-device snapshot; upserted by `updated_at_utc`)
-  - `device_settings_daily` (upsert by `(device_id, day_local)`)
-  - `user_settings_daily` (upsert by `(device_id, user_key, day_local)`)
 
 If the evidence tables do not exist yet, the ingest worker will continue ingesting rollups and will skip evidence
 until `../agent-web-api/db/migrations/0002_evidence_tables.sql` has been applied. If your environment installed evidence tables

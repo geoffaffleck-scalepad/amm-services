@@ -4,9 +4,9 @@ import json
 import logging
 import os
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List
 
-from psycopg2.extras import Json, execute_values
+from psycopg2.extras import Json
 
 from ..aws_clients import get_aws_config, get_s3_client
 from ..db import get_connection
@@ -192,160 +192,6 @@ def _ingest_device_information(
     )
 
 
-def _ingest_device_settings_daily(
-    cur,
-    *,
-    tenant_id: str,
-    partner_id: str,
-    device_id: str,
-    ingest_date: date,
-    source_upload_id: str | None,
-    payload: Dict[str, Any],
-) -> None:
-    snapshots = payload.get("device_settings") or []
-    if not isinstance(snapshots, list) or not snapshots:
-        return
-
-    rows: List[tuple] = []
-    for snap in snapshots:
-        if not isinstance(snap, dict):
-            continue
-        day_local = _parse_date(snap.get("day_local"))
-        if day_local is None:
-            continue
-        rows.append(
-            (
-                tenant_id,
-                partner_id,
-                device_id,
-                day_local,
-                snap.get("disk_encryption"),
-                snap.get("firewall"),
-                snap.get("firewall_block_all_incoming"),
-                snap.get("auto_updates"),
-                snap.get("uac_enabled"),
-                snap.get("remote_desktop_enabled"),
-                snap.get("screen_lock"),
-                snap.get("screen_lock_timeout_seconds"),
-                snap.get("secure_boot"),
-                snap.get("tpm_present"),
-                _to_jsonb(snap.get("evidence")),
-                _parse_datetime(snap.get("observed_at_utc")),
-                ingest_date,
-                source_upload_id,
-            )
-        )
-
-    if not rows:
-        return
-
-    execute_values(
-        cur,
-        """
-        INSERT INTO device_settings_daily (
-            tenant_id, partner_id, device_id, day_local,
-            disk_encryption, firewall, firewall_block_all_incoming, auto_updates,
-            uac_enabled, remote_desktop_enabled, screen_lock, screen_lock_timeout_seconds,
-            secure_boot, tpm_present,
-            evidence, observed_at_utc,
-            ingest_date, source_upload_id
-        )
-        VALUES %s
-        ON CONFLICT (device_id, day_local) DO UPDATE
-        SET tenant_id = EXCLUDED.tenant_id,
-            partner_id = EXCLUDED.partner_id,
-            disk_encryption = EXCLUDED.disk_encryption,
-            firewall = EXCLUDED.firewall,
-            firewall_block_all_incoming = EXCLUDED.firewall_block_all_incoming,
-            auto_updates = EXCLUDED.auto_updates,
-            uac_enabled = EXCLUDED.uac_enabled,
-            remote_desktop_enabled = EXCLUDED.remote_desktop_enabled,
-            screen_lock = EXCLUDED.screen_lock,
-            screen_lock_timeout_seconds = EXCLUDED.screen_lock_timeout_seconds,
-            secure_boot = EXCLUDED.secure_boot,
-            tpm_present = EXCLUDED.tpm_present,
-            evidence = EXCLUDED.evidence,
-            observed_at_utc = EXCLUDED.observed_at_utc,
-            ingest_date = EXCLUDED.ingest_date,
-            source_upload_id = EXCLUDED.source_upload_id
-        """,
-        rows,
-        page_size=200,
-    )
-
-
-def _ingest_user_settings_daily(
-    cur,
-    *,
-    tenant_id: str,
-    partner_id: str,
-    device_id: str,
-    ingest_date: date,
-    source_upload_id: str | None,
-    payload: Dict[str, Any],
-) -> None:
-    snapshots = payload.get("user_settings") or []
-    if not isinstance(snapshots, list) or not snapshots:
-        return
-
-    rows: List[tuple] = []
-    for snap in snapshots:
-        if not isinstance(snap, dict):
-            continue
-        user_key = snap.get("user_key")
-        if not user_key:
-            continue
-        day_local = _parse_date(snap.get("day_local"))
-        if day_local is None:
-            continue
-        rows.append(
-            (
-                tenant_id,
-                partner_id,
-                device_id,
-                user_key,
-                day_local,
-                snap.get("is_local_admin"),
-                snap.get("screen_lock"),
-                snap.get("screen_lock_timeout_seconds"),
-                _to_jsonb(snap.get("settings")),
-                _to_jsonb(snap.get("evidence")),
-                _parse_datetime(snap.get("observed_at_utc")),
-                ingest_date,
-                source_upload_id,
-            )
-        )
-
-    if not rows:
-        return
-
-    execute_values(
-        cur,
-        """
-        INSERT INTO user_settings_daily (
-            tenant_id, partner_id, device_id, user_key, day_local,
-            is_local_admin, screen_lock, screen_lock_timeout_seconds,
-            settings, evidence, observed_at_utc,
-            ingest_date, source_upload_id
-        )
-        VALUES %s
-        ON CONFLICT (device_id, user_key, day_local) DO UPDATE
-        SET tenant_id = EXCLUDED.tenant_id,
-            partner_id = EXCLUDED.partner_id,
-            is_local_admin = EXCLUDED.is_local_admin,
-            screen_lock = EXCLUDED.screen_lock,
-            screen_lock_timeout_seconds = EXCLUDED.screen_lock_timeout_seconds,
-            settings = EXCLUDED.settings,
-            evidence = EXCLUDED.evidence,
-            observed_at_utc = EXCLUDED.observed_at_utc,
-            ingest_date = EXCLUDED.ingest_date,
-            source_upload_id = EXCLUDED.source_upload_id
-        """,
-        rows,
-        page_size=200,
-    )
-
-
 def process_ingest_date(target_date: date | None = None) -> None:
     aws_cfg = get_aws_config()
     s3_client = get_s3_client()
@@ -357,28 +203,21 @@ def process_ingest_date(target_date: date | None = None) -> None:
         "Starting ingest for ingest_date=%s in bucket=%s", target_date, aws_cfg.usage_bucket
     )
 
-    affected_dates: Set[date] = set()
     objects_seen = 0
     uploads_ingested = 0
     uploads_skipped_unsupported_schema = 0
     uploads_skipped_missing_device_id = 0
     uploads_skipped_unknown_device = 0
 
-    app_rollups_seen = 0
-    web_rollups_seen = 0
-    uploads_with_web_rollups = 0
-
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
             """
             SELECT
-                to_regclass('device_information') IS NOT NULL,
-                to_regclass('device_settings_daily') IS NOT NULL,
-                to_regclass('user_settings_daily') IS NOT NULL
+                to_regclass('device_information') IS NOT NULL
             """
         )
-        evidence_tables = cur.fetchone()
-        evidence_enabled = bool(evidence_tables and all(evidence_tables))
+        (device_info_exists,) = cur.fetchone()
+        evidence_enabled = bool(device_info_exists)
         if not evidence_enabled:
             logger.info(
                 "Evidence ingestion disabled (tables missing); run apps/agent-web-api/db/migrations/0002_evidence_tables.sql"
@@ -462,39 +301,6 @@ def process_ingest_date(target_date: date | None = None) -> None:
             tenant_id, partner_id = device_row
             source_upload_id = payload.get("upload_id")
 
-            app_rollups = payload.get("app_rollups") or []
-            if not isinstance(app_rollups, list):
-                logger.warning(
-                    "Ignoring non-list app_rollups for upload_id=%s device_id=%s (type=%s)",
-                    source_upload_id,
-                    device_id,
-                    type(app_rollups).__name__,
-                )
-                app_rollups = []
-
-            web_rollups = payload.get("web_rollups") or []
-            if not isinstance(web_rollups, list):
-                logger.warning(
-                    "Ignoring non-list web_rollups for upload_id=%s device_id=%s (type=%s)",
-                    source_upload_id,
-                    device_id,
-                    type(web_rollups).__name__,
-                )
-                web_rollups = []
-
-            app_rollups_seen += len(app_rollups)
-            web_rollups_seen += len(web_rollups)
-            if web_rollups:
-                uploads_with_web_rollups += 1
-
-            logger.debug(
-                "Upload rollups: upload_id=%s device_id=%s app_rollups=%d web_rollups=%d",
-                source_upload_id,
-                device_id,
-                len(app_rollups),
-                len(web_rollups),
-            )
-
             # Upsert user
             user_id = None
             if user_key:
@@ -524,177 +330,6 @@ def process_ingest_date(target_date: date | None = None) -> None:
                     source_upload_id=source_upload_id,
                     payload=payload,
                 )
-                _ingest_device_settings_daily(
-                    cur,
-                    tenant_id=tenant_id,
-                    partner_id=partner_id,
-                    device_id=device_id,
-                    ingest_date=target_date,
-                    source_upload_id=source_upload_id,
-                    payload=payload,
-                )
-                _ingest_user_settings_daily(
-                    cur,
-                    tenant_id=tenant_id,
-                    partner_id=partner_id,
-                    device_id=device_id,
-                    ingest_date=target_date,
-                    source_upload_id=source_upload_id,
-                    payload=payload,
-                )
-
-            # Ingest app_activity
-            for app in app_rollups:
-                day_local_str = app.get("day_local")
-                if not day_local_str:
-                    continue
-                activity_date = date.fromisoformat(day_local_str)
-                affected_dates.add(activity_date)
-
-                app_key = app.get("app_key")
-                app_name = app.get("app_name")
-                session_count = app.get("session_count") or 0
-                total_active_ms = app.get("total_active_ms") or 0
-                last_updated_at_utc = app.get("last_updated_at_utc")
-
-                # Lookup application_id (may be null)
-                application_id = None
-                if app_key:
-                    cur.execute(
-                        """
-                        SELECT id
-                        FROM application_catalog
-                        WHERE %s = ANY(app_keys)
-                        """,
-                        (app_key,),
-                    )
-                    app_row = cur.fetchone()
-                    if app_row:
-                        application_id = app_row[0]
-
-                cur.execute(
-                    """
-                    INSERT INTO app_activity (
-                        tenant_id, partner_id, device_id, user_id, user_key,
-                        activity_date,
-                        app_key, app_name,
-                        application_id,
-                        session_count, total_active_ms,
-                        last_updated_at_utc,
-                        timezone_iana, timezone_offset_minutes,
-                        ingest_date, source_upload_id
-                    )
-                    VALUES (%s, %s, %s, %s, %s,
-                            %s,
-                            %s, %s,
-                            %s,
-                            %s, %s,
-                            %s,
-                            %s, %s,
-                            %s, %s)
-                    ON CONFLICT (tenant_id, user_id, activity_date, app_key, device_id)
-                    DO UPDATE
-                    SET session_count = EXCLUDED.session_count,
-                        total_active_ms = EXCLUDED.total_active_ms,
-                        last_updated_at_utc = EXCLUDED.last_updated_at_utc,
-                        timezone_iana = EXCLUDED.timezone_iana,
-                        timezone_offset_minutes = EXCLUDED.timezone_offset_minutes
-                    """,
-                    (
-                        tenant_id,
-                        partner_id,
-                        device_id,
-                        user_id,
-                        user_key,
-                        activity_date,
-                        app_key,
-                        app_name,
-                        application_id,
-                        session_count,
-                        total_active_ms,
-                        last_updated_at_utc,
-                        timezone_iana,
-                        timezone_offset_minutes,
-                        target_date,
-                        source_upload_id,
-                    ),
-                )
-
-            # Ingest web_activity
-            for web in web_rollups:
-                day_local_str = web.get("day_local")
-                if not day_local_str:
-                    continue
-                activity_date = date.fromisoformat(day_local_str)
-                affected_dates.add(activity_date)
-
-                browser = web.get("browser")
-                domain = web.get("domain")
-                session_count = web.get("session_count") or 0
-                total_active_ms = web.get("total_active_ms") or 0
-                last_updated_at_utc = web.get("last_updated_at_utc")
-
-                application_id = None
-                if domain:
-                    cur.execute(
-                        """
-                        SELECT id
-                        FROM application_catalog
-                        WHERE %s = ANY(domain_keys)
-                        """,
-                        (domain,),
-                    )
-                    app_row = cur.fetchone()
-                    if app_row:
-                        application_id = app_row[0]
-
-                cur.execute(
-                    """
-                    INSERT INTO web_activity (
-                        tenant_id, partner_id, device_id, user_id, user_key,
-                        activity_date,
-                        browser, domain,
-                        application_id,
-                        session_count, total_active_ms,
-                        last_updated_at_utc,
-                        timezone_iana, timezone_offset_minutes,
-                        ingest_date, source_upload_id
-                    )
-                    VALUES (%s, %s, %s, %s, %s,
-                            %s,
-                            %s, %s,
-                            %s,
-                            %s, %s,
-                            %s,
-                            %s, %s,
-                            %s, %s)
-                    ON CONFLICT (tenant_id, user_id, activity_date, domain, device_id)
-                    DO UPDATE
-                    SET session_count = EXCLUDED.session_count,
-                        total_active_ms = EXCLUDED.total_active_ms,
-                        last_updated_at_utc = EXCLUDED.last_updated_at_utc,
-                        timezone_iana = EXCLUDED.timezone_iana,
-                        timezone_offset_minutes = EXCLUDED.timezone_offset_minutes
-                    """,
-                    (
-                        tenant_id,
-                        partner_id,
-                        device_id,
-                        user_id,
-                        user_key,
-                        activity_date,
-                        browser,
-                        domain,
-                        application_id,
-                        session_count,
-                        total_active_ms,
-                        last_updated_at_utc,
-                        timezone_iana,
-                        timezone_offset_minutes,
-                        target_date,
-                        source_upload_id,
-                    ),
-                )
 
             uploads_ingested += 1
 
@@ -716,18 +351,13 @@ def process_ingest_date(target_date: date | None = None) -> None:
     else:
         logger.info(
             "Completed ingest for ingest_date=%s; objects_seen=%d uploads_ingested=%d "
-            "skipped_unsupported_schema=%d skipped_missing_device_id=%d skipped_unknown_device=%d "
-            "app_rollups_seen=%d web_rollups_seen=%d uploads_with_web_rollups=%d; affected activity_dates=%s",
+            "skipped_unsupported_schema=%d skipped_missing_device_id=%d skipped_unknown_device=%d",
             target_date,
             objects_seen,
             uploads_ingested,
             uploads_skipped_unsupported_schema,
             uploads_skipped_missing_device_id,
             uploads_skipped_unknown_device,
-            app_rollups_seen,
-            web_rollups_seen,
-            uploads_with_web_rollups,
-            sorted({d.isoformat() for d in affected_dates}),
         )
 
 

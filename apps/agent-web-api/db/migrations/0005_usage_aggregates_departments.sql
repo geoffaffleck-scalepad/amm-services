@@ -129,15 +129,3 @@ END $$;
 CREATE INDEX IF NOT EXISTS user_department_assignments_lookup_idx
   ON public.user_department_assignments (tenant_id, user_key, effective_from DESC);
 
--- Ensure fact tables have user_key available for downstream aggregates.
-DO $$
-BEGIN
-  IF to_regclass('public.app_activity') IS NOT NULL THEN
-    ALTER TABLE public.app_activity
-      ADD COLUMN IF NOT EXISTS user_key text;
-  END IF;
-  IF to_regclass('public.web_activity') IS NOT NULL THEN
-    ALTER TABLE public.web_activity
-      ADD COLUMN IF NOT EXISTS user_key text;
-  END IF;
-END $$;

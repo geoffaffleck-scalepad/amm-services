@@ -338,23 +338,6 @@ All endpoints below require:
   - query: `updated_from_utc` (required), `updated_to_utc` (required), `page_size?`, `cursor?`
   - returns tenant-wide history (paginated)
 
-#### Device settings (latest + history)
-
-- `GET /internal/v1/tenants/:tenant_id/devices/:device_id/settings`
-  - returns latest daily row (default: latest)
-- `GET /internal/v1/tenants/:tenant_id/devices/:device_id/settings/history`
-  - query: `date_from?`, `date_to?`
-  - returns time-series rows
-
-#### Tenant-wide device settings
-
-- `GET /internal/v1/tenants/:tenant_id/devices/settings`
-  - returns latest settings row per device (paginated)
-  - query: `disk_encryption?`, `firewall?`, `page_size?`, `cursor?`
-- `GET /internal/v1/tenants/:tenant_id/devices/settings/history`
-  - query: `date_from` (required), `date_to` (required), `page_size?`, `cursor?`
-  - returns tenant-wide settings history (paginated)
-
 #### User settings (existing behavior)
 
 - `GET /internal/v1/tenants/:tenant_id/devices/:device_id/users/:user_key/settings`

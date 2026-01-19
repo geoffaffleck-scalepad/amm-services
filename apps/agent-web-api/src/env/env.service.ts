@@ -39,8 +39,6 @@ const envSchema = z.object({
   DB_TABLE_USER_DEPARTMENT_HISTORY: z.string().default('user_department_history'),
   DB_TABLE_DEVICES: z.string().default('devices'),
   DB_TABLE_DEVICE_INFORMATION: z.string().default('device_information'),
-  DB_TABLE_DEVICE_SETTINGS_DAILY: z.string().default('device_settings_daily'),
-  DB_TABLE_USER_SETTINGS_DAILY: z.string().default('user_settings_daily'),
   PRIVACY_MIN_GROUP_THRESHOLD: z
     .string()
     .optional()

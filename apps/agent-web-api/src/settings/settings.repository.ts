@@ -9,14 +9,10 @@ import { safeIdentifier } from '../shared/sql';
 export class SettingsRepository {
   private readonly pool: Pool;
   readonly deviceInformationTable: string;
-  readonly deviceSettingsDailyTable: string;
-  readonly userSettingsDailyTable: string;
 
   constructor(db: DatabaseService, env: EnvService) {
     this.pool = db.getPool();
     this.deviceInformationTable = safeIdentifier(env.get('DB_TABLE_DEVICE_INFORMATION'));
-    this.deviceSettingsDailyTable = safeIdentifier(env.get('DB_TABLE_DEVICE_SETTINGS_DAILY'));
-    this.userSettingsDailyTable = safeIdentifier(env.get('DB_TABLE_USER_SETTINGS_DAILY'));
   }
 
   getPool(): Pool {

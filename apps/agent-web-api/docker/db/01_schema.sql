@@ -94,56 +94,6 @@ CREATE TABLE IF NOT EXISTS device_information (
   PRIMARY KEY (tenant_id, device_id, updated_at_utc)
 );
 
-CREATE TABLE IF NOT EXISTS device_settings_daily (
-  tenant_id TEXT NOT NULL,
-  device_id TEXT NOT NULL,
-  day_local DATE NOT NULL,
-  observed_at_utc TIMESTAMPTZ NULL,
-  disk_encryption TEXT NULL,
-  firewall TEXT NULL,
-  screen_lock TEXT NULL,
-  os_updates TEXT NULL,
-  PRIMARY KEY (tenant_id, device_id, day_local)
-);
-
-CREATE TABLE IF NOT EXISTS user_settings_daily (
-  tenant_id TEXT NOT NULL,
-  device_id TEXT NOT NULL,
-  user_key TEXT NOT NULL,
-  day_local DATE NOT NULL,
-  observed_at_utc TIMESTAMPTZ NULL,
-  mfa_enabled TEXT NULL,
-  screen_lock TEXT NULL,
-  os_updates TEXT NULL,
-  PRIMARY KEY (tenant_id, device_id, user_key, day_local)
-);
-
--- Serving layer (aggregated)
-CREATE TABLE IF NOT EXISTS app_activity_department_daily (
-  tenant_id TEXT NOT NULL,
-  department_id BIGINT NOT NULL,
-  activity_date DATE NOT NULL,
-  application_id BIGINT NULL,
-  app_key TEXT NULL,
-  app_name TEXT NULL,
-  total_active_ms BIGINT NOT NULL DEFAULT 0,
-  session_count BIGINT NOT NULL DEFAULT 0,
-  contributor_count INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (tenant_id, department_id, activity_date, application_id, app_key, app_name)
-);
-
-CREATE TABLE IF NOT EXISTS web_activity_department_daily (
-  tenant_id TEXT NOT NULL,
-  department_id BIGINT NOT NULL,
-  activity_date DATE NOT NULL,
-  domain TEXT NOT NULL,
-  application_id BIGINT NULL,
-  total_active_ms BIGINT NOT NULL DEFAULT 0,
-  session_count BIGINT NOT NULL DEFAULT 0,
-  contributor_count INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (tenant_id, department_id, activity_date, domain)
-);
-
 CREATE TABLE IF NOT EXISTS department_usage_daily (
   tenant_id TEXT NOT NULL,
   department_id BIGINT NOT NULL,
@@ -159,4 +109,3 @@ CREATE INDEX IF NOT EXISTS idx_departments_tenant_id ON departments (tenant_id);
 CREATE INDEX IF NOT EXISTS idx_devices_tenant_id ON devices (tenant_id);
 CREATE INDEX IF NOT EXISTS idx_users_tenant_id ON users (tenant_id);
 CREATE INDEX IF NOT EXISTS idx_device_info_tenant_device ON device_information (tenant_id, device_id, updated_at_utc DESC);
-CREATE INDEX IF NOT EXISTS idx_device_settings_tenant_device ON device_settings_daily (tenant_id, device_id, day_local DESC);

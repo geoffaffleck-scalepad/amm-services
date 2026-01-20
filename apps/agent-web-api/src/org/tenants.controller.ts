@@ -1,27 +1,14 @@
-import {
-  Body,
-  Controller,
-  Get,
-  NotFoundException,
-  Param,
-  Patch,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, NotFoundException, Param, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/current-user.decorator';
 import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
-import { Roles } from '../auth/roles.decorator';
 import { IRolesGuard } from '../auth/roles.guard.interface';
 import { IScopeService } from '../auth/scope.service.interface';
 import type { AuthUser } from '../auth/types';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
 import { parsePageSize } from '../shared/pagination-query';
 import { TenantsRepository } from './tenants.repository';
-import { CreateTenantDto, UpdateTenantDto } from './dto';
-import { randomUUID } from 'crypto';
 import { TenantDto, TenantsListResponseDto } from './responses.dto';
 
 @ApiTags('org')
@@ -33,31 +20,6 @@ export class TenantsController {
     private readonly tenants: TenantsRepository,
     private readonly scope: IScopeService,
   ) {}
-
-  @Roles('partner_editor')
-  @Post('partners/:partner_id/tenants')
-  @ApiCreatedResponse({ type: TenantDto })
-  async createTenant(
-    @CurrentUser() user: AuthUser,
-    @Param('partner_id') partnerId: string,
-    @Body() body: CreateTenantDto,
-  ) {
-    this.scope.assertPartnerInScope(user, partnerId);
-    const created = await this.tenants.create({
-      partnerId,
-      name: body.name,
-      status: body.status ?? null,
-      config: body.config ?? null,
-      createdBy: user.partner_user_id,
-    });
-    return {
-      id: created.id,
-      partner_id: created.partnerId,
-      name: created.name,
-      status: created.status,
-      config: created.config,
-    };
-  }
 
   @Get('partners/:partner_id/tenants')
   @ApiOkResponse({ type: TenantsListResponseDto })
@@ -124,38 +86,4 @@ export class TenantsController {
     };
   }
 
-  @Roles('partner_editor')
-  @Patch('tenants/:tenant_id')
-  @ApiOkResponse({ type: TenantDto })
-  async updateTenant(
-    @CurrentUser() user: AuthUser,
-    @Param('tenant_id') tenantId: string,
-    @Body() body: UpdateTenantDto,
-  ) {
-    await this.scope.assertTenantInScope(user, tenantId);
-    if (
-      body.name === undefined &&
-      body.status === undefined &&
-      body.config === undefined
-    ) {
-      return this.getTenant(user, tenantId);
-    }
-    const updated = await this.tenants.update(
-      tenantId,
-      {
-        name: body.name,
-        status: body.status,
-        config: body.config,
-      },
-      user.partner_user_id,
-    );
-    if (!updated) throw new NotFoundException('Tenant not found');
-    return {
-      id: updated.id,
-      partner_id: updated.partnerId,
-      name: updated.name,
-      status: updated.status,
-      config: updated.config,
-    };
-  }
 }

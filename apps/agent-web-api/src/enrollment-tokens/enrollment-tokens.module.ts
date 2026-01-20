@@ -15,5 +15,6 @@ import { IEnrollmentTokensRepository } from './enrollment-tokens.repository.inte
     { provide: IEnrollmentTokensRepository, useClass: EnrollmentTokensRepository },
     { provide: IPaginationHelper, useClass: PaginationHelper },
   ],
+  exports: [IEnrollmentTokensRepository],
 })
 export class EnrollmentTokensModule {}

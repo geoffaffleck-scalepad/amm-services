@@ -21,7 +21,7 @@ CREATE TABLE partner_users (
   role text NOT NULL,
   partner_id uuid NULL REFERENCES partners (id) ON DELETE SET NULL,
   status text NOT NULL DEFAULT 'active',
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
   updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
@@ -38,9 +38,9 @@ CREATE TABLE tenants (
   name text NOT NULL,
   status text NOT NULL DEFAULT 'active',
   config jsonb NOT NULL DEFAULT '{}'::jsonb,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -50,9 +50,9 @@ CREATE TABLE departments (
   tenant_id uuid NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
   name text NOT NULL,
   description text NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -63,9 +63,9 @@ CREATE TABLE users (
   user_key text NOT NULL,
   department_id uuid NULL REFERENCES departments (id) ON DELETE SET NULL,
   username text NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -85,9 +85,9 @@ CREATE TABLE enrollment_tokens (
   remaining_uses integer NULL,
   expires_at_utc timestamptz NULL,
   status text NOT NULL DEFAULT 'active',
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -115,9 +115,9 @@ CREATE TABLE devices (
   edge_version text NULL,
   firefox_version text NULL,
   agent_version text NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -138,9 +138,9 @@ CREATE TABLE device_tokens (
   issued_at_utc timestamptz NOT NULL DEFAULT NOW(),
   expires_at_utc timestamptz NULL,
   status text NOT NULL DEFAULT 'active',
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -153,9 +153,9 @@ CREATE TABLE user_devices (
   tenant_id uuid NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   device_id uuid NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -166,9 +166,9 @@ CREATE TABLE device_information_report (
   os text NULL,
   os_version text NULL,
   timestamp timestamptz NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -176,9 +176,9 @@ CREATE TABLE device_information_report (
 CREATE TABLE catalog_categories (
   id uuid PRIMARY KEY,
   name text NOT NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -190,9 +190,9 @@ CREATE TABLE catalog_applications (
   vendor text NULL,
   category text NULL,
   logo text NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -201,9 +201,9 @@ CREATE TABLE catalog_application_catalog_categories (
   id uuid PRIMARY KEY,
   catalog_application_id uuid NOT NULL REFERENCES catalog_applications (id) ON DELETE CASCADE,
   catalog_category_id uuid NOT NULL REFERENCES catalog_categories (id) ON DELETE CASCADE,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -211,9 +211,9 @@ CREATE TABLE catalog_application_catalog_categories (
 CREATE TABLE url_patterns (
   id uuid PRIMARY KEY,
   pattern text NOT NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -221,9 +221,9 @@ CREATE TABLE url_patterns (
 CREATE TABLE desktop_aliases (
   id uuid PRIMARY KEY,
   alias text NOT NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -232,9 +232,9 @@ CREATE TABLE apps (
   id uuid PRIMARY KEY,
   catalog_application_id uuid NOT NULL REFERENCES catalog_applications (id) ON DELETE CASCADE,
   license_count integer NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -246,9 +246,9 @@ CREATE TABLE device_deployments (
   enrollment_date timestamptz NULL,
   status text NULL,
   error_logs text[] NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
@@ -261,9 +261,9 @@ CREATE TABLE app_usage_reports (
   activity_date date NOT NULL,
   total_session_count bigint NOT NULL DEFAULT 0,
   total_active_ms bigint NOT NULL DEFAULT 0,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW(),
   PRIMARY KEY (tenant_id, activity_date, application_id, user_id)
 ) PARTITION BY RANGE (activity_date);
@@ -274,8 +274,8 @@ CREATE TABLE pagination_cursors (
   payload JSONB NOT NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
   expires_at_utc TIMESTAMPTZ NOT NULL,
-  created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  created_by uuid NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 

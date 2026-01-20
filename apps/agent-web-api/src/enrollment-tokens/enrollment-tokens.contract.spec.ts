@@ -1,6 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
+import { createHash, randomUUID } from 'crypto';
 import * as request from 'supertest';
 
 import { AppModule } from '../app.module';
@@ -12,12 +13,14 @@ describe('Enrollment tokens list contract', () => {
   let app: INestApplication;
   let pool: Pool;
   const authUser = {
-    partner_user_id: '11111111-1111-1111-1111-111111111111',
-    sub: 'sub-1',
+    partner_user_id: randomUUID(),
+    sub: randomUUID(),
     role: 'partner_admin',
-    partner_id: '22222222-2222-2222-2222-222222222222',
+    partner_id: randomUUID(),
     status: 'active',
   };
+
+  console.log('authUser', JSON.stringify( authUser));
 
   beforeAll(async () => {
     jest.setTimeout(120000);
@@ -101,7 +104,10 @@ describe('Enrollment tokens list contract', () => {
       [authUser.partner_id, authUser.partner_user_id],
     );
 
-    const tenantId = '33333333-3333-3333-3333-333333333333';
+    const tenantId = randomUUID();
+    const tokenId = randomUUID();
+    console.log('tenantId', tenantId);
+    console.log('tokenId', tokenId);
     await pool.query(
       `
         INSERT INTO tenants (id, partner_id, name, status, config, created_by, updated_by)
@@ -111,6 +117,11 @@ describe('Enrollment tokens list contract', () => {
       [tenantId, authUser.partner_id, 'Tenant 1', 'active', authUser.partner_user_id],
     );
 
+    const enrollmentToken = `enroll_${randomUUID()}`;
+    const tokenHash = createHash('sha256').update(enrollmentToken, 'utf8').digest('hex');
+    const tokenPreview =
+      enrollmentToken.length <= 8 ? enrollmentToken : enrollmentToken.slice(-8);
+
     await pool.query(
       `
         INSERT INTO enrollment_tokens (
@@ -119,12 +130,12 @@ describe('Enrollment tokens list contract', () => {
         VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $7)
       `,
       [
-        '44444444-4444-4444-4444-444444444444',
+        tokenId,
         tenantId,
         authUser.partner_id,
         'Initial',
-        'abcd1234',
-        'hash-1',
+        tokenPreview,
+        tokenHash,
         authUser.partner_user_id,
       ],
     );
@@ -138,10 +149,10 @@ describe('Enrollment tokens list contract', () => {
     expect(res.body.data).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          token_id: '44444444-4444-4444-4444-444444444444',
+          token_id: tokenId,
           tenant_id: tenantId,
           partner_id: authUser.partner_id,
-          token_preview: '...abcd1234',
+          token_preview: `...${tokenPreview}`,
         }),
       ]),
     );

@@ -6,6 +6,7 @@ import * as request from 'supertest';
 import { AppModule } from '../app.module';
 import { HttpExceptionFilter } from '../shared/http-exception.filter';
 import { ICognitoAuthService } from './cognito-auth.service.interface';
+import { randomUUID } from 'crypto';
 
 describe('Cognito auth signup contract', () => {
   let app: INestApplication;
@@ -57,8 +58,9 @@ describe('Cognito auth signup contract', () => {
   });
 
   it('creates partner + partner_user on signup', async () => {
+    const cognitoSub = randomUUID();
     signUp.mockResolvedValue({
-      UserSub: 'cognito-sub-123',
+      UserSub: cognitoSub,
       UserConfirmed: false,
       CodeDeliveryDetails: { Destination: 'user@example.com' },
     });
@@ -74,7 +76,7 @@ describe('Cognito auth signup contract', () => {
       .expect(201);
 
     expect(res.body).toEqual({
-      user_sub: 'cognito-sub-123',
+      user_sub: cognitoSub,
       partner_id: expect.any(String),
       user_confirmed: expect.any(Boolean),
       code_delivery_details: expect.any(Object),

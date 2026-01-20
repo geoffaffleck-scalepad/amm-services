@@ -53,6 +53,7 @@ export class SignupProvisioningService extends ISignupProvisioningService {
         : defaultPartnerNameFromEmail(opts.email);
 
     await this.typeorm.transaction(async (manager) => {
+      try {
       await this.partnerUsers.upsert(
         {
           id: partnerUserId,
@@ -113,6 +114,10 @@ export class SignupProvisioningService extends ISignupProvisioningService {
         },
         manager,
       );
+      } catch (error) {
+        console.error('Error provisioning partner for new user', error);
+        throw error;
+      }
     });
     return { partner_id: partnerId };
   }

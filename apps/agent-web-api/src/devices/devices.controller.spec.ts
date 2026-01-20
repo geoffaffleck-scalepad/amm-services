@@ -1,53 +1,114 @@
 import { DevicesController } from './devices.controller';
 
 describe('DevicesController', () => {
-  it('queries devices and maps os/os_family to os_name filter', async () => {
-    const query = jest.fn().mockResolvedValue({ rows: [] });
-    const devices = {
-      devicesTable: 'devices',
-      getPool: () => ({ query }),
-    } as any;
-    const scope = { assertTenantInScope: jest.fn().mockResolvedValue(undefined) } as any;
-
-    const controller = new DevicesController(devices, scope);
-
-	    await controller.listDevices(
-	      {} as any,
-	      'tenant-1',
-	      undefined,
-	      'windows',
-	      undefined,
-	      undefined,
-	      undefined,
-	      undefined,
-	      '50',
-	      undefined,
-	    );
-
-    expect(query).toHaveBeenCalledTimes(2);
-    const [countSql] = query.mock.calls[0];
-    const [pageSql] = query.mock.calls[1];
-    expect(countSql).toContain('COUNT');
-    expect(countSql).toContain('FROM devices');
-    expect(pageSql).toContain('FROM devices');
-    expect(pageSql).toContain('partner_id');
-    expect(pageSql).toContain('ram');
-    expect(pageSql).toContain('os_name =');
+  const makeRepo = () => ({
+    listDevices: jest.fn(),
+    getByTenantAndId: jest.fn(),
   });
 
-  it('queries by device_id from devices', async () => {
-    const query = jest.fn().mockResolvedValue({ rows: [{ device_id: 'dev-1' }] });
-    const devices = {
-      devicesTable: 'devices',
-      getPool: () => ({ query }),
-    } as any;
-    const scope = { assertTenantInScope: jest.fn().mockResolvedValue(undefined) } as any;
+  const makeScope = () => ({
+    assertTenantInScope: jest.fn().mockResolvedValue(undefined),
+  });
 
-    const controller = new DevicesController(devices, scope);
-    await controller.getDevice({} as any, 'tenant-1', 'dev-1');
+  it('lists devices using repository and maps response', async () => {
+    const devices = makeRepo();
+    const scope = makeScope();
+    devices.listDevices.mockResolvedValue({
+      data: [
+        {
+          id: 'dev-1',
+          tenantId: 'tenant-1',
+          partnerId: 'partner-1',
+          uniqueKey: 'ext-1',
+          name: 'Device 1',
+          status: 'active',
+          installedAtUtc: null,
+          lastSeenAtUtc: null,
+          osName: 'windows',
+          osVersion: '11',
+          manufacturer: 'Acme',
+          model: 'Model X',
+          ram: '1024',
+          cpuCores: 4,
+          cpuModel: 'Xeon',
+          chromeVersion: null,
+          edgeVersion: null,
+          firefoxVersion: null,
+          agentVersion: '1.0.0',
+        },
+      ],
+      totalCount: 1,
+      nextCursor: { sort_key: 0, id: 'dev-1' },
+    });
 
-    const [sql] = query.mock.calls[0];
-    expect(sql).toContain('FROM devices');
-    expect(sql).toContain('WHERE tenant_id = $1 AND id = $2');
+    const controller = new DevicesController(devices as any, scope as any);
+    const res = await controller.listDevices(
+      {} as any,
+      'tenant-1',
+      'active',
+      'windows',
+      undefined,
+      '1.0.0',
+      undefined,
+      undefined,
+      '50',
+      undefined,
+    );
+
+    expect(scope.assertTenantInScope).toHaveBeenCalledWith({}, 'tenant-1');
+    expect(devices.listDevices).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-1',
+        status: 'active',
+        osName: 'windows',
+        agentVersion: '1.0.0',
+        pageSize: 50,
+      }),
+    );
+    expect(res.data).toEqual([
+      expect.objectContaining({
+        device_id: 'dev-1',
+        tenant_id: 'tenant-1',
+        partner_id: 'partner-1',
+        os_name: 'windows',
+        os_version: '11',
+        ram: 1024,
+      }),
+    ]);
+    expect(res.total_count).toBe(1);
+    expect(res.next_cursor).toBeTruthy();
+  });
+
+  it('returns device details via repository', async () => {
+    const devices = makeRepo();
+    const scope = makeScope();
+    devices.getByTenantAndId.mockResolvedValue({
+      id: 'dev-2',
+      tenantId: 'tenant-1',
+      partnerId: 'partner-1',
+      uniqueKey: null,
+      name: null,
+      status: null,
+      installedAtUtc: null,
+      lastSeenAtUtc: null,
+      osName: null,
+      osVersion: null,
+      manufacturer: null,
+      model: null,
+      ram: null,
+      cpuCores: null,
+      cpuModel: null,
+      chromeVersion: null,
+      edgeVersion: null,
+      firefoxVersion: null,
+      agentVersion: null,
+    });
+
+    const controller = new DevicesController(devices as any, scope as any);
+    const res = await controller.getDevice({} as any, 'tenant-1', 'dev-2');
+
+    expect(scope.assertTenantInScope).toHaveBeenCalledWith({}, 'tenant-1');
+    expect(devices.getByTenantAndId).toHaveBeenCalledWith('tenant-1', 'dev-2');
+    expect(res.device_id).toBe('dev-2');
   });
 });

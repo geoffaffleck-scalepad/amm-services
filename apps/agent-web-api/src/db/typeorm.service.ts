@@ -1,5 +1,5 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import type { EntityManager, EntityTarget, Repository } from 'typeorm';
+import type { EntityManager, EntityTarget, ObjectLiteral, Repository } from 'typeorm';
 
 import { AppDataSource } from './typeorm.data-source';
 
@@ -19,7 +19,10 @@ export class TypeOrmService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  getRepository<T>(entity: EntityTarget<T>, manager?: EntityManager): Repository<T> {
+  getRepository<T extends ObjectLiteral>(
+    entity: EntityTarget<T>,
+    manager?: EntityManager,
+  ): Repository<T> {
     return manager ? manager.getRepository(entity) : this.dataSource.getRepository(entity);
   }
 

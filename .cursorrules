@@ -1,1 +1,2 @@
 Interfaces must follow the naming pattern I<ClassName>.
+Testing strategy: controllers/services should depend on interfaces and unit tests should mock those interfaces instead of concrete implementations.

@@ -20,7 +20,6 @@ If you only need one service, each app has its own README:
 
 The desktop agent talks to an API Gateway → Lambda surface:
 
-- `POST /v1/enrollment-tokens` (manage enrollment tokens)
 - `POST /v1/devices/register` (register device, mint device token)
 - `POST /v1/upload` (upload usage rollups + optional evidence)
 

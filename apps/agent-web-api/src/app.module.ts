@@ -8,7 +8,7 @@ import { OrgModule } from './org/org.module';
 import { DirectoryModule } from './directory/directory.module';
 import { DevicesModule } from './devices/devices.module';
 import { SettingsModule } from './settings/settings.module';
-import { TokenProxyModule } from './token-proxy/token-proxy.module';
+import { EnrollmentTokensModule } from './enrollment-tokens/enrollment-tokens.module';
 import { EnvModule } from './env/env.module';
 import { CognitoAuthModule } from './cognito-auth/cognito-auth.module';
 import { DebugModule } from './debug/debug.module';
@@ -26,7 +26,7 @@ import { AgentDownloadsModule } from './agent-downloads/agent-downloads.module';
     DirectoryModule,
     DevicesModule,
     SettingsModule,
-    TokenProxyModule,
+    EnrollmentTokensModule,
     DebugModule,
     AgentDownloadsModule,
   ],

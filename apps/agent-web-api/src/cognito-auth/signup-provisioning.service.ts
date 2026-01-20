@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 
 import { PartnersRepository } from '../org/partners.repository';
 import { PartnerUsersRepository } from '../auth/partner-users.repository';
 import { TypeOrmService } from '../db/typeorm.service';
+import { TenantsRepository } from '../org/tenants.repository';
+import { IEnrollmentTokensRepository } from '../enrollment-tokens/enrollment-tokens.repository.interface';
 
 function defaultPartnerNameFromEmail(email: string): string {
   const trimmed = email.trim();
@@ -15,12 +17,24 @@ function defaultPartnerNameFromEmail(email: string): string {
   return trimmed;
 }
 
+function generateEnrollmentToken(): { id: string; token: string; preview: string } {
+  const token = `enroll_${randomBytes(32).toString('base64url')}`;
+  const preview = token.length <= 8 ? token : token.slice(-8);
+  return { id: randomUUID(), token, preview };
+}
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
 @Injectable()
 export class SignupProvisioningService {
   constructor(
     private readonly partners: PartnersRepository,
     private readonly partnerUsers: PartnerUsersRepository,
     private readonly typeorm: TypeOrmService,
+    private readonly tenants: TenantsRepository,
+    private readonly enrollmentTokens: IEnrollmentTokensRepository,
   ) {}
 
   async provisionPartnerForNewUser(opts: {
@@ -55,6 +69,31 @@ export class SignupProvisioningService {
           name,
           status: 'active',
           createdBy: partnerUserId,
+        },
+        manager,
+      );
+      const tenant = await this.tenants.create(
+        {
+          partnerId,
+          name,
+          status: 'active',
+          config: {},
+          createdBy: partnerUserId,
+        },
+        manager,
+      );
+      const enrollment = generateEnrollmentToken();
+      await this.enrollmentTokens.create(
+        {
+          id: enrollment.id,
+          tenantId: tenant.id,
+          partnerId,
+          description: 'Initial enrollment token',
+          tokenHash: hashToken(enrollment.token),
+          tokenPreview: enrollment.preview,
+          status: 'active',
+          createdBy: partnerUserId,
+          updatedBy: partnerUserId,
         },
         manager,
       );

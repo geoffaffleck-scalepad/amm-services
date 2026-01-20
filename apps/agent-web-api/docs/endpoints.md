@@ -378,17 +378,11 @@ Privacy:
   - query: `q?`, `type?`, `vendor?`, `category?`, `page_size?`, `cursor?`
 - `GET /v1/application-catalog/:application_id`
 
-### 3.7 Enrollment token proxy (`enrollment-tokens`)
+### 3.7 Enrollment tokens (`enrollment-tokens`)
 
-These proxy to the ingestion API server-to-server.
-
-- `POST /v1/enrollment-tokens` (**partner_editor+**)
-  - `tenant_id` can be provided either as a query param or in the JSON body; the proxy forwards it as a query param if ingestion requires it
-  - the proxy also injects `tenant_id` into the JSON body if it is present in the query string and missing in the body (to match ingestion variants)
-  - Forward an idempotency header (recommended): `Idempotency-Key: <uuid>`
-- `GET /v1/enrollment-tokens` (**partner_editor+**)
-  - query string is forwarded verbatim (e.g. `tenant_id=...` if required by ingestion)
-- `DELETE /v1/enrollment-tokens/:token_id` (**partner_editor+**)
+- `GET /internal/v1/enrollment-tokens` (**partner_editor+**)
+  - query: `tenant_id` (required), `page_size?`, `cursor?`
+  - response: `{ data: [...], total_count: number, next_cursor: string|null }`
 
 ### 3.8 Debug (`debug`)
 

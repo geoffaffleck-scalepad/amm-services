@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
-from .handlers import devices_register, enrollment_tokens, upload
+from .handlers import devices_register, upload
 from .logging_config import configure_logging
 from .utils import LambdaEvent, LambdaResponse
 
@@ -70,46 +70,6 @@ def _to_response(lambda_result: LambdaResponse) -> Response:
     body = lambda_result.get("body", "")
     headers = lambda_result.get("headers") or {}
     return Response(content=body, status_code=status_code, headers=headers)
-
-
-@app.post("/v1/enrollment-tokens")
-async def post_enrollment_tokens(request: Request) -> Response:
-    body = await request.body()
-    event = _build_event(request, body)
-    result = enrollment_tokens.handler(event, None)
-    return _to_response(result)
-
-
-@app.get("/v1/enrollment-tokens")
-async def get_enrollment_tokens(request: Request) -> Response:
-    body = await request.body()
-    event = _build_event(request, body)
-    result = enrollment_tokens.handler(event, None)
-    return _to_response(result)
-
-
-@app.get("/v1/enrollment-tokens/{token_id}")
-async def get_enrollment_token_details(request: Request, token_id: str) -> Response:
-    body = await request.body()
-    event = _build_event(request, body)
-    result = enrollment_tokens.handler(event, None)
-    return _to_response(result)
-
-
-@app.delete("/v1/enrollment-tokens/{token_id}")
-async def delete_enrollment_token(request: Request, token_id: str) -> Response:
-    body = await request.body()
-    event = _build_event(request, body)
-    result = enrollment_tokens.handler(event, None)
-    return _to_response(result)
-
-
-@app.post("/v1/enrollment-tokens/{token_id}/revoke")
-async def post_enrollment_token_revoke(request: Request, token_id: str) -> Response:
-    body = await request.body()
-    event = _build_event(request, body)
-    result = enrollment_tokens.handler(event, None)
-    return _to_response(result)
 
 
 @app.post("/v1/devices/register")

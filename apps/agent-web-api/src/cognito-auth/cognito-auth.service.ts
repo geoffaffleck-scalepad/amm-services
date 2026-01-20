@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 
-import { EnvService } from '../env/env.service';
+import { IEnvService } from '../env/env.service.interface';
+import { ICognitoAuthService } from './cognito-auth.service.interface';
 
 type CognitoErrorBody = {
   __type?: string;
@@ -22,11 +23,12 @@ function inferRegionFromIssuer(issuer: string): string | null {
 }
 
 @Injectable()
-export class CognitoAuthService {
+export class CognitoAuthService extends ICognitoAuthService {
   private readonly endpoint: string;
   private readonly clientId: string;
 
-  constructor(env: EnvService) {
+  constructor(env: IEnvService) {
+    super();
     const endpointOverride = env.get('COGNITO_ENDPOINT');
     if (endpointOverride && endpointOverride.trim().length > 0) {
       this.endpoint = endpointOverride.endsWith('/') ? endpointOverride : `${endpointOverride}/`;

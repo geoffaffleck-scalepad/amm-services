@@ -18,7 +18,7 @@ import { Roles } from '../auth/roles.decorator';
 import { IRolesGuard } from '../auth/roles.guard.interface';
 import { IScopeService } from '../auth/scope.service.interface';
 import type { AuthUser } from '../auth/types';
-import { DepartmentsRepository } from './departments.repository';
+import { IDepartmentsRepository } from './departments.repository.interface';
 import { CreateDepartmentDto, UpdateDepartmentDto } from './dto';
 import { DepartmentDto, DepartmentsListResponseDto } from './responses.dto';
 
@@ -28,7 +28,7 @@ import { DepartmentDto, DepartmentsListResponseDto } from './responses.dto';
 @Controller('internal/v1')
 export class DepartmentsController {
   constructor(
-    private readonly departments: DepartmentsRepository,
+    private readonly departments: IDepartmentsRepository,
     private readonly scope: IScopeService,
   ) {}
 
@@ -112,6 +112,6 @@ export class DepartmentsController {
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
     const deleted = await this.departments.delete(tenantId, departmentId);
-    if (deleted === 0) throw new NotFoundException('Department not found');
+    if (deleted <= 0) throw new NotFoundException('Department not found');
   }
 }

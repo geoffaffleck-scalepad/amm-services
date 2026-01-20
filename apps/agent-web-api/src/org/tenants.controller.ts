@@ -6,9 +6,9 @@ import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
 import { IRolesGuard } from '../auth/roles.guard.interface';
 import { IScopeService } from '../auth/scope.service.interface';
 import type { AuthUser } from '../auth/types';
-import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { IPaginationHelper } from '../shared/pagination.helper.interface';
 import { parsePageSize } from '../shared/pagination-query';
-import { TenantsRepository } from './tenants.repository';
+import { ITenantsRepository } from './tenants.repository.interface';
 import { TenantDto, TenantsListResponseDto } from './responses.dto';
 
 @ApiTags('org')
@@ -17,8 +17,9 @@ import { TenantDto, TenantsListResponseDto } from './responses.dto';
 @Controller('internal/v1')
 export class TenantsController {
   constructor(
-    private readonly tenants: TenantsRepository,
+    private readonly tenants: ITenantsRepository,
     private readonly scope: IScopeService,
+    private readonly pagination: IPaginationHelper,
   ) {}
 
   @Get('partners/:partner_id/tenants')
@@ -33,7 +34,7 @@ export class TenantsController {
   ) {
     this.scope.assertPartnerInScope(user, partnerId);
     const pageSize = parsePageSize({ pageSizeRaw });
-    const c = decodeCursor(cursor);
+    const c = this.pagination.decodeCursor(cursor);
 
     const baseWhere: string[] = ['partner_id = $1'];
     const baseParams: any[] = [partnerId];
@@ -66,7 +67,7 @@ export class TenantsController {
       })),
       total_count: result.totalCount,
       next_cursor: result.nextCursor
-        ? encodeCursor({ sort_key: result.nextCursor.sort_key, id: result.nextCursor.id })
+        ? this.pagination.encodeCursor({ sort_key: result.nextCursor.sort_key, id: result.nextCursor.id })
         : null,
     };
   }

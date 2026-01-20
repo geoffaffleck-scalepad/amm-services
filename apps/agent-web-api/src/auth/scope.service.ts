@@ -1,12 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { TypeOrmService } from '../db/typeorm.service';
+import { ITypeOrmService } from '../db/typeorm.service.interface';
 import { Tenant } from '../db/entities/tenant.entity';
 import { IScopeService } from './scope.service.interface';
 import type { AuthUser } from './types';
 
 @Injectable()
 export class ScopeService extends IScopeService {
-  constructor(private readonly typeorm: TypeOrmService) {
+  constructor(private readonly typeorm: ITypeOrmService) {
     super();
   }
 

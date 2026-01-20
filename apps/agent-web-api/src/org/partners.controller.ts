@@ -5,9 +5,9 @@ import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
 import { IRolesGuard } from '../auth/roles.guard.interface';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/types';
-import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { IPaginationHelper } from '../shared/pagination.helper.interface';
 import { parsePageSize } from '../shared/pagination-query';
-import { PartnersRepository } from './partners.repository';
+import { IPartnersRepository } from './partners.repository.interface';
 import { PartnerDto, PartnersListResponseDto } from './responses.dto';
 
 @ApiTags('org')
@@ -15,7 +15,10 @@ import { PartnerDto, PartnersListResponseDto } from './responses.dto';
 @UseGuards(IJwtAuthGuard, IRolesGuard)
 @Controller('internal/v1/partners')
 export class PartnersController {
-  constructor(private readonly partners: PartnersRepository) {}
+  constructor(
+    private readonly partners: IPartnersRepository,
+    private readonly pagination: IPaginationHelper,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: PartnersListResponseDto })
@@ -27,7 +30,7 @@ export class PartnersController {
     @Query('cursor') cursor?: string,
   ) {
     const pageSize = parsePageSize({ pageSizeRaw });
-    const c = decodeCursor(cursor);
+    const c = this.pagination.decodeCursor(cursor);
 
     const baseWhere: string[] = [];
     const baseParams: any[] = [];
@@ -59,7 +62,7 @@ export class PartnersController {
       data: result.data.map((row) => ({ id: row.id, name: row.name, status: row.status })),
       total_count: result.totalCount,
       next_cursor: result.nextCursor
-        ? encodeCursor({ sort_key: result.nextCursor.sort_key, id: result.nextCursor.id })
+        ? this.pagination.encodeCursor({ sort_key: result.nextCursor.sort_key, id: result.nextCursor.id })
         : null,
     };
   }

@@ -12,10 +12,10 @@ describe('Enrollment tokens list contract', () => {
   let app: INestApplication;
   let pool: Pool;
   const authUser = {
-    partner_user_id: 'pu-1',
+    partner_user_id: '11111111-1111-1111-1111-111111111111',
     sub: 'sub-1',
     role: 'partner_admin',
-    partner_id: 'partner-1',
+    partner_id: '22222222-2222-2222-2222-222222222222',
     status: 'active',
   };
 
@@ -97,7 +97,7 @@ describe('Enrollment tokens list contract', () => {
       [authUser.partner_id, authUser.partner_user_id],
     );
 
-    const tenantId = 'tenant-1';
+    const tenantId = '33333333-3333-3333-3333-333333333333';
     await pool.query(
       `
         INSERT INTO tenants (id, partner_id, name, status, config, created_by, updated_by)
@@ -115,7 +115,7 @@ describe('Enrollment tokens list contract', () => {
         VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $7)
       `,
       [
-        'et-1',
+        '44444444-4444-4444-4444-444444444444',
         tenantId,
         authUser.partner_id,
         'Initial',

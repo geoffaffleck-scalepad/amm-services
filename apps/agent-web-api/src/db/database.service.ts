@@ -1,13 +1,15 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { Pool } from 'pg';
 
-import { EnvService } from '../env/env.service';
+import { IEnvService } from '../env/env.service.interface';
+import { IDatabaseService } from './database.service.interface';
 
 @Injectable()
-export class DatabaseService implements OnModuleDestroy {
+export class DatabaseService extends IDatabaseService implements OnModuleDestroy {
   private readonly pool: Pool;
 
-  constructor(env: EnvService) {
+  constructor(env: IEnvService) {
+    super();
     this.pool = new Pool({
       connectionString: env.get('DATABASE_URL'),
       ssl: env.get('DATABASE_SSL') ? { rejectUnauthorized: false } : undefined,

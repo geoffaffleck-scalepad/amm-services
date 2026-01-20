@@ -3,11 +3,15 @@ import type { EntityManager } from 'typeorm';
 import type { AuthUser, Role } from './types';
 
 import { PartnerUser } from '../db/entities/partner-user.entity';
-import { TypeOrmService } from '../db/typeorm.service';
+import { ITypeOrmService } from '../db/typeorm.service.interface';
+import type { PartnerUserUpsert } from './partner-users.repository.interface';
+import { IPartnerUsersRepository } from './partner-users.repository.interface';
 
 @Injectable()
-export class PartnerUsersRepository {
-  constructor(private readonly typeorm: TypeOrmService) {}
+export class PartnerUsersRepository extends IPartnerUsersRepository {
+  constructor(private readonly typeorm: ITypeOrmService) {
+    super();
+  }
 
   private getRepo(manager?: EntityManager) {
     return this.typeorm.getRepository(PartnerUser, manager);
@@ -25,19 +29,7 @@ export class PartnerUsersRepository {
     };
   }
 
-  async upsert(
-    row: {
-      id: string;
-      cognito_id: string;
-      name?: string | null;
-      role: Role;
-      partner_id: string | null;
-      status: 'active' | 'inactive' | 'suspended';
-      created_by: string | null;
-      updated_by: string | null;
-    },
-    manager?: EntityManager,
-  ): Promise<AuthUser> {
+  async upsert(row: PartnerUserUpsert, manager?: EntityManager): Promise<AuthUser> {
     const repo = this.getRepo(manager);
     const existing = await repo.findOne({ where: { cognitoId: row.cognito_id } });
     if (!existing) {

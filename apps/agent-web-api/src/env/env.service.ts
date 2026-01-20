@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import { IEnvService } from './env.service.interface';
 
 const envSchema = z.object({
   PORT: z.string().optional(),
@@ -79,10 +80,11 @@ export type Env = Omit<
 };
 
 @Injectable()
-export class EnvService {
+export class EnvService extends IEnvService {
   private readonly env: Env;
 
   constructor() {
+    super();
     const parsed = envSchema.safeParse(process.env);
     if (!parsed.success) {
       const message = parsed.error.errors

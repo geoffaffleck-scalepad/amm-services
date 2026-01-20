@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import { EnrollmentToken } from '../db/entities/enrollment-token.entity';
-import { TypeOrmService } from '../db/typeorm.service';
+import { ITypeOrmService } from '../db/typeorm.service.interface';
 import type {
   EnrollmentTokenCreate,
   EnrollmentTokensListFilters,
@@ -12,7 +12,7 @@ import { IEnrollmentTokensRepository } from './enrollment-tokens.repository.inte
 
 @Injectable()
 export class EnrollmentTokensRepository extends IEnrollmentTokensRepository {
-  constructor(private readonly typeorm: TypeOrmService) {
+  constructor(private readonly typeorm: ITypeOrmService) {
     super();
   }
 

@@ -5,7 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 
 import { AppModule } from './app.module';
-import { AuthService } from './auth/auth.service';
+import { IAuthService } from './auth/auth.service.interface';
 import { HttpExceptionFilter } from './shared/http-exception.filter';
 import { RequestIdMiddleware } from './shared/request-id.middleware';
 
@@ -87,7 +87,7 @@ async function bootstrap() {
   // Public Swagger UI
   SwaggerModule.setup('docs', app, publicDoc);
 
-  const auth = app.get(AuthService);
+  const auth = app.get(IAuthService);
   const requireAuth = async (req: any, res: any, next: any) => {
     try {
       const header = req.header?.('authorization') ?? req.headers?.authorization;

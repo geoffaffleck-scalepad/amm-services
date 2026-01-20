@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 
-import { PartnersRepository } from '../org/partners.repository';
-import { PartnerUsersRepository } from '../auth/partner-users.repository';
-import { TypeOrmService } from '../db/typeorm.service';
-import { TenantsRepository } from '../org/tenants.repository';
+import { IPartnersRepository } from '../org/partners.repository.interface';
+import { IPartnerUsersRepository } from '../auth/partner-users.repository.interface';
+import { ITypeOrmService } from '../db/typeorm.service.interface';
+import { ITenantsRepository } from '../org/tenants.repository.interface';
 import { IEnrollmentTokensRepository } from '../enrollment-tokens/enrollment-tokens.repository.interface';
+import { ISignupProvisioningService } from './signup-provisioning.service.interface';
 
 function defaultPartnerNameFromEmail(email: string): string {
   const trimmed = email.trim();
@@ -28,14 +29,16 @@ function hashToken(token: string): string {
 }
 
 @Injectable()
-export class SignupProvisioningService {
+export class SignupProvisioningService extends ISignupProvisioningService {
   constructor(
-    private readonly partners: PartnersRepository,
-    private readonly partnerUsers: PartnerUsersRepository,
-    private readonly typeorm: TypeOrmService,
-    private readonly tenants: TenantsRepository,
+    private readonly partners: IPartnersRepository,
+    private readonly partnerUsers: IPartnerUsersRepository,
+    private readonly typeorm: ITypeOrmService,
+    private readonly tenants: ITenantsRepository,
     private readonly enrollmentTokens: IEnrollmentTokensRepository,
-  ) {}
+  ) {
+    super();
+  }
 
   async provisionPartnerForNewUser(opts: {
     cognitoSub: string;

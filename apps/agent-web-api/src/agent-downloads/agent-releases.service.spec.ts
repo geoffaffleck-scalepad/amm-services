@@ -7,7 +7,7 @@ describe('AgentReleasesService.downloadLinks', () => {
     process.env.AGENT_RELEASES_MANIFEST_URL = 'https://cdn.example.com/agent/releases.json';
     delete process.env.AGENT_DOWNLOAD_BASE_URL;
 
-    const svc = new AgentReleasesService({} as any);
+    const svc = new AgentReleasesService({} as any, { encodeCursor: jest.fn(), decodeCursor: jest.fn() } as any);
 
     jest.spyOn(svc, 'getLatest').mockResolvedValue({
       channel: 'stable',

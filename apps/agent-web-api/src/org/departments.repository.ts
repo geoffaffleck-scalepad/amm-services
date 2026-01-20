@@ -3,20 +3,21 @@ import type { EntityManager } from 'typeorm';
 import { randomUUID } from 'crypto';
 
 import { Department } from '../db/entities/department.entity';
-import { TypeOrmService } from '../db/typeorm.service';
+import { ITypeOrmService } from '../db/typeorm.service.interface';
+import type { DepartmentsCreate } from './departments.repository.interface';
+import { IDepartmentsRepository } from './departments.repository.interface';
 
 @Injectable()
-export class DepartmentsRepository {
-  constructor(private readonly typeorm: TypeOrmService) {}
+export class DepartmentsRepository extends IDepartmentsRepository {
+  constructor(private readonly typeorm: ITypeOrmService) {
+    super();
+  }
 
   private getRepo(manager?: EntityManager) {
     return this.typeorm.getRepository(Department, manager);
   }
 
-  async create(
-    opts: { tenantId: string; name: string; description?: string | null; createdBy: string },
-    manager?: EntityManager,
-  ) {
+  async create(opts: DepartmentsCreate, manager?: EntityManager): Promise<Department> {
     const repo = this.getRepo(manager);
     const dept = repo.create({
       id: randomUUID(),
@@ -29,14 +30,14 @@ export class DepartmentsRepository {
     return repo.save(dept);
   }
 
-  async listByTenant(tenantId: string) {
+  async listByTenant(tenantId: string): Promise<Department[]> {
     return this.getRepo().find({
       where: { tenantId },
       order: { name: 'ASC', id: 'ASC' },
     });
   }
 
-  async getByTenantAndId(tenantId: string, id: string) {
+  async getByTenantAndId(tenantId: string, id: string): Promise<Department | null> {
     return this.getRepo().findOne({ where: { tenantId, id } });
   }
 
@@ -45,7 +46,7 @@ export class DepartmentsRepository {
     id: string,
     updates: { name?: string; description?: string },
     updatedBy: string,
-  ) {
+  ): Promise<Department | null> {
     const repo = this.getRepo();
     const existing = await repo.findOne({ where: { tenantId, id } });
     if (!existing) return null;
@@ -56,7 +57,7 @@ export class DepartmentsRepository {
     return repo.save(existing);
   }
 
-  async delete(tenantId: string, id: string) {
+  async delete(tenantId: string, id: string): Promise<number> {
     const repo = this.getRepo();
     const res = await repo.delete({ tenantId, id });
     return res.affected ?? 0;

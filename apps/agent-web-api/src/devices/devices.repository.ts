@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import { Device } from '../db/entities/device.entity';
-import { TypeOrmService } from '../db/typeorm.service';
+import { ITypeOrmService } from '../db/typeorm.service.interface';
 import type {
   DeviceUpdatedBetweenFilters,
   DevicesListAllFilters,
@@ -16,7 +16,7 @@ import { IDevicesRepository } from './devices.repository.interface';
 
 @Injectable()
 export class DevicesRepository extends IDevicesRepository {
-  constructor(private readonly typeorm: TypeOrmService) {
+  constructor(private readonly typeorm: ITypeOrmService) {
     super();
   }
 

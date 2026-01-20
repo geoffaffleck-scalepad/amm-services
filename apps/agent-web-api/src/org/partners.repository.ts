@@ -3,25 +3,21 @@ import type { EntityManager } from 'typeorm';
 import { randomUUID } from 'crypto';
 
 import { Partner } from '../db/entities/partner.entity';
-import { TypeOrmService } from '../db/typeorm.service';
+import { ITypeOrmService } from '../db/typeorm.service.interface';
+import type { PartnersCreate, PartnersListFilters, PartnersListResult } from './partners.repository.interface';
+import { IPartnersRepository } from './partners.repository.interface';
 
 @Injectable()
-export class PartnersRepository {
-  constructor(private readonly typeorm: TypeOrmService) {}
+export class PartnersRepository extends IPartnersRepository {
+  constructor(private readonly typeorm: ITypeOrmService) {
+    super();
+  }
 
   private getRepo(manager?: EntityManager) {
     return this.typeorm.getRepository(Partner, manager);
   }
 
-  async create(
-    opts: {
-      id?: string;
-      name: string;
-      status?: string | null;
-      createdBy: string;
-    },
-    manager?: EntityManager,
-  ) {
+  async create(opts: PartnersCreate, manager?: EntityManager): Promise<Partner> {
     const repo = this.getRepo(manager);
     const partner = repo.create({
       id: opts.id ?? randomUUID(),
@@ -33,14 +29,7 @@ export class PartnersRepository {
     return repo.save(partner);
   }
 
-  async list(opts: {
-    status?: string;
-    q?: string;
-    pageSize: number;
-    cursorName?: string | null;
-    cursorId?: string | null;
-    limitToPartnerId?: string | null;
-  }) {
+  async list(opts: PartnersListFilters): Promise<PartnersListResult> {
     const repo = this.getRepo();
     const qb = repo.createQueryBuilder('p');
 
@@ -79,7 +68,7 @@ export class PartnersRepository {
     return { data: rows, totalCount, nextCursor };
   }
 
-  async getById(id: string) {
+  async getById(id: string): Promise<Partner | null> {
     return this.getRepo().findOne({ where: { id } });
   }
 
@@ -87,7 +76,7 @@ export class PartnersRepository {
     id: string,
     updates: { name?: string; status?: string },
     updatedBy: string,
-  ) {
+  ): Promise<Partner | null> {
     const repo = this.getRepo();
     const existing = await repo.findOne({ where: { id } });
     if (!existing) return null;

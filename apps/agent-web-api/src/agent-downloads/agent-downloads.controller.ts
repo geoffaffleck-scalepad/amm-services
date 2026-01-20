@@ -4,7 +4,7 @@ import type { Response } from 'express';
 
 import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
 import { IRolesGuard } from '../auth/roles.guard.interface';
-import { AgentReleasesService } from './agent-releases.service';
+import { IAgentReleasesService } from './agent-releases.service.interface';
 import { AgentDownloadQueryDto, AgentReleaseQueryDto } from './dto';
 import { AgentDownloadLinksResponseDto, AgentReleaseDto, AgentReleasesListResponseDto } from './responses.dto';
 import { parsePageSize } from '../shared/pagination-query';
@@ -14,7 +14,7 @@ import { parsePageSize } from '../shared/pagination-query';
 @UseGuards(IJwtAuthGuard, IRolesGuard)
 @Controller('v1/agent')
 export class AgentDownloadsController {
-  constructor(private readonly releases: AgentReleasesService) {}
+  constructor(private readonly releases: IAgentReleasesService) {}
 
   @Get('releases/latest')
   @ApiOkResponse({ type: AgentReleaseDto })

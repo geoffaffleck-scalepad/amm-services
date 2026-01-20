@@ -2,10 +2,15 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { EntityManager, EntityTarget, ObjectLiteral, Repository } from 'typeorm';
 
 import { AppDataSource } from './typeorm.data-source';
+import { ITypeOrmService } from './typeorm.service.interface';
 
 @Injectable()
-export class TypeOrmService implements OnModuleInit, OnModuleDestroy {
+export class TypeOrmService extends ITypeOrmService implements OnModuleInit, OnModuleDestroy {
   private readonly dataSource = AppDataSource;
+
+  constructor() {
+    super();
+  }
 
   async onModuleInit() {
     if (!this.dataSource.isInitialized) {

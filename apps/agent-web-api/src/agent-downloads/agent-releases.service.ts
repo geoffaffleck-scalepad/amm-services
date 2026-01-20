@@ -5,8 +5,9 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 
-import { EnvService } from '../env/env.service';
-import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { IEnvService } from '../env/env.service.interface';
+import { IPaginationHelper } from '../shared/pagination.helper.interface';
+import { IAgentReleasesService } from './agent-releases.service.interface';
 import type { AgentChannel, AgentMacosArch, AgentPlatform } from './dto';
 import { manifestSchema, type AgentArtifact, type AgentManifest } from './schema';
 
@@ -120,10 +121,15 @@ function compareVersionsDesc(a: string, b: string): number {
 }
 
 @Injectable()
-export class AgentReleasesService {
+export class AgentReleasesService extends IAgentReleasesService {
   private cache: CacheEntry | null = null;
 
-  constructor(private readonly env: EnvService) {}
+  constructor(
+    private readonly env: IEnvService,
+    private readonly pagination: IPaginationHelper,
+  ) {
+    super();
+  }
 
   private latestArtifactPath(platform: CanonicalDownloadTarget): string {
     // Stable well-known paths for "latest" installers.
@@ -476,11 +482,13 @@ export class AgentReleasesService {
           : sorted;
 
     const pageSize = Math.min(Math.max(opts.pageSize ?? 50, 1), 200);
-    const c = decodeCursor(opts.cursor);
+    const c = this.pagination.decodeCursor(opts.cursor);
     const offset = typeof c?.id === 'number' ? (c.id as number) : 0;
     const page = filtered.slice(offset, offset + pageSize);
     const hasMore = offset + pageSize < filtered.length;
-    const nextCursor = hasMore ? encodeCursor({ sort_key: null, id: offset + pageSize }) : null;
+    const nextCursor = hasMore
+      ? this.pagination.encodeCursor({ sort_key: null, id: offset + pageSize })
+      : null;
 
     return {
       data: page.map((r) => this.toDto(r, filter)),

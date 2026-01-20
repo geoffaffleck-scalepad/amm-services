@@ -7,7 +7,7 @@ import {
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { Request } from 'express';
 
-import { EnvService } from '../env/env.service';
+import { IEnvService } from '../env/env.service.interface';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -27,7 +27,7 @@ export class JwtVerifyOnlyGuard implements CanActivate {
   private readonly audience: string;
   private readonly jwks: ReturnType<typeof createRemoteJWKSet>;
 
-  constructor(env: EnvService) {
+  constructor(env: IEnvService) {
     this.issuer = env.get('COGNITO_ISSUER');
     this.audience = env.get('COGNITO_AUDIENCE');
     const jwksUrl = new URL(`${this.issuer}/.well-known/jwks.json`);

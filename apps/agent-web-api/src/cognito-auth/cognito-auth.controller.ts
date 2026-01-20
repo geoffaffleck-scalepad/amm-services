@@ -13,8 +13,8 @@ import {
   CognitoOkDto,
   CognitoSignupResponseDto,
 } from './responses.dto';
-import { CognitoAuthService } from './cognito-auth.service';
-import { SignupProvisioningService } from './signup-provisioning.service';
+import { ICognitoAuthService } from './cognito-auth.service.interface';
+import { ISignupProvisioningService } from './signup-provisioning.service.interface';
 
 function toAuthResponse(payload: any): CognitoAuthResponseDto {
   if (payload?.AuthenticationResult) {
@@ -58,8 +58,8 @@ function toAuthResponse(payload: any): CognitoAuthResponseDto {
 @Controller('v1/auth')
 export class CognitoAuthController {
   constructor(
-    private readonly cognito: CognitoAuthService,
-    private readonly provisioning: SignupProvisioningService,
+    private readonly cognito: ICognitoAuthService,
+    private readonly provisioning: ISignupProvisioningService,
   ) {}
 
   @Post('signup')

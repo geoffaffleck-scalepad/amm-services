@@ -3,26 +3,21 @@ import type { EntityManager } from 'typeorm';
 import { randomUUID } from 'crypto';
 
 import { Tenant } from '../db/entities/tenant.entity';
-import { TypeOrmService } from '../db/typeorm.service';
+import { ITypeOrmService } from '../db/typeorm.service.interface';
+import type { TenantsCreate, TenantsListFilters, TenantsListResult } from './tenants.repository.interface';
+import { ITenantsRepository } from './tenants.repository.interface';
 
 @Injectable()
-export class TenantsRepository {
-  constructor(private readonly typeorm: TypeOrmService) {}
+export class TenantsRepository extends ITenantsRepository {
+  constructor(private readonly typeorm: ITypeOrmService) {
+    super();
+  }
 
   private getRepo(manager?: EntityManager) {
     return this.typeorm.getRepository(Tenant, manager);
   }
 
-  async create(
-    opts: {
-      partnerId: string;
-      name: string;
-      status?: string | null;
-      config?: Record<string, unknown> | null;
-      createdBy: string;
-    },
-    manager?: EntityManager,
-  ) {
+  async create(opts: TenantsCreate, manager?: EntityManager): Promise<Tenant> {
     const repo = this.getRepo(manager);
     const tenant = repo.create({
       id: randomUUID(),
@@ -36,14 +31,7 @@ export class TenantsRepository {
     return repo.save(tenant);
   }
 
-  async list(opts: {
-    partnerId: string;
-    status?: string;
-    q?: string;
-    pageSize: number;
-    cursorName?: string | null;
-    cursorId?: string | null;
-  }) {
+  async list(opts: TenantsListFilters): Promise<TenantsListResult> {
     const repo = this.getRepo();
     const qb = repo.createQueryBuilder('t');
 
@@ -78,7 +66,7 @@ export class TenantsRepository {
     return { data: rows, totalCount, nextCursor };
   }
 
-  async getById(id: string) {
+  async getById(id: string): Promise<Tenant | null> {
     return this.getRepo().findOne({ where: { id } });
   }
 
@@ -92,7 +80,7 @@ export class TenantsRepository {
     id: string,
     updates: { name?: string; status?: string; config?: Record<string, unknown> },
     updatedBy: string,
-  ) {
+  ): Promise<Tenant | null> {
     const repo = this.getRepo();
     const existing = await repo.findOne({ where: { id } });
     if (!existing) return null;

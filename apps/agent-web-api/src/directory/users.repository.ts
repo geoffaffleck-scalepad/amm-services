@@ -3,23 +3,27 @@ import type { EntityManager } from 'typeorm';
 import { randomUUID } from 'crypto';
 
 import { User } from '../db/entities/user.entity';
-import { TypeOrmService } from '../db/typeorm.service';
+import { ITypeOrmService } from '../db/typeorm.service.interface';
+import type {
+  UsersCreate,
+  UsersListFilters,
+  UsersListResult,
+  UsersUpdate,
+  UserWithDepartment,
+} from './users.repository.interface';
+import { IUsersRepository } from './users.repository.interface';
 
 @Injectable()
-export class UsersRepository {
-  constructor(private readonly typeorm: TypeOrmService) {}
+export class UsersRepository extends IUsersRepository {
+  constructor(private readonly typeorm: ITypeOrmService) {
+    super();
+  }
 
   private getRepo(manager?: EntityManager) {
     return this.typeorm.getRepository(User, manager);
   }
 
-  async listWithDepartments(opts: {
-    tenantId: string;
-    departmentId?: string;
-    q?: string;
-    pageSize: number;
-    cursorId?: string | null;
-  }) {
+  async listWithDepartments(opts: UsersListFilters): Promise<UsersListResult> {
     const repo = this.getRepo();
     const qb = repo
       .createQueryBuilder('u')
@@ -64,11 +68,11 @@ export class UsersRepository {
     };
   }
 
-  async getByTenantAndId(tenantId: string, id: string) {
+  async getByTenantAndId(tenantId: string, id: string): Promise<User | null> {
     return this.getRepo().findOne({ where: { tenantId, id } });
   }
 
-  async getWithDepartment(tenantId: string, id: string) {
+  async getWithDepartment(tenantId: string, id: string): Promise<UserWithDepartment> {
     const repo = this.getRepo();
     const row = await repo
       .createQueryBuilder('u')
@@ -93,12 +97,7 @@ export class UsersRepository {
     };
   }
 
-  async update(
-    tenantId: string,
-    id: string,
-    updates: { departmentId?: string | null; username?: string | null },
-    updatedBy: string,
-  ) {
+  async update(tenantId: string, id: string, updates: UsersUpdate, updatedBy: string) {
     const repo = this.getRepo();
     const existing = await repo.findOne({ where: { tenantId, id } });
     if (!existing) return null;
@@ -126,13 +125,7 @@ export class UsersRepository {
     return userIds.length;
   }
 
-  async create(opts: {
-    tenantId: string;
-    userKey: string;
-    username?: string | null;
-    departmentId?: string | null;
-    createdBy: string | null;
-  }, manager?: EntityManager) {
+  async create(opts: UsersCreate, manager?: EntityManager): Promise<User> {
     const repo = this.getRepo(manager);
     const user = repo.create({
       id: randomUUID(),

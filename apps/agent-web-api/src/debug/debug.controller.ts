@@ -9,8 +9,8 @@ import {
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 
-import { DatabaseService } from '../db/database.service';
-import { EnvService } from '../env/env.service';
+import { IDatabaseService } from '../db/database.service.interface';
+import { IEnvService } from '../env/env.service.interface';
 import { JwtVerifyOnlyGuard } from '../auth/jwt-verify-only.guard';
 
 @ApiTags('debug')
@@ -19,8 +19,8 @@ import { JwtVerifyOnlyGuard } from '../auth/jwt-verify-only.guard';
 @Controller('internal/v1/debug')
 export class DebugController {
   constructor(
-    private readonly env: EnvService,
-    private readonly db: DatabaseService,
+    private readonly env: IEnvService,
+    private readonly db: IDatabaseService,
   ) {}
 
   private parseDbConfigFromDatabaseUrl(urlOrJson: string): {

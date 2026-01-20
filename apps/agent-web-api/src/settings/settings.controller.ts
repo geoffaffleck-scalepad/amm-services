@@ -15,7 +15,7 @@ import { IRolesGuard } from '../auth/roles.guard.interface';
 import { IScopeService } from '../auth/scope.service.interface';
 import type { AuthUser } from '../auth/types';
 import { IDevicesRepository } from '../devices/devices.repository.interface';
-import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { IPaginationHelper } from '../shared/pagination.helper.interface';
 import { parsePageSize } from '../shared/pagination-query';
 
 @ApiTags('settings')
@@ -26,6 +26,7 @@ export class SettingsController {
   constructor(
     private readonly scope: IScopeService,
     private readonly devices: IDevicesRepository,
+    private readonly pagination: IPaginationHelper,
   ) {}
 
   @Get('tenants/:tenant_id/devices/information')
@@ -49,7 +50,7 @@ export class SettingsController {
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
     const pageSize = parsePageSize({ pageSizeRaw });
-    const c = decodeCursor(cursor);
+    const c = this.pagination.decodeCursor(cursor);
     const deviceCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
     const result = await this.devices.listAllByTenant({
@@ -58,7 +59,8 @@ export class SettingsController {
       cursorId: deviceCursor ?? null,
     });
     const nextCursor =
-      result.nextCursor && encodeCursor({ sort_key: null, id: result.nextCursor.id });
+      result.nextCursor &&
+      this.pagination.encodeCursor({ sort_key: null, id: result.nextCursor.id });
     return { data: result.data, total_count: result.totalCount, next_cursor: nextCursor ?? null };
   }
 
@@ -110,7 +112,7 @@ export class SettingsController {
     }
 
     const pageSize = parsePageSize({ pageSizeRaw });
-    const c = decodeCursor(cursor);
+    const c = this.pagination.decodeCursor(cursor);
     const cursorKey = typeof c?.id === 'string' ? (c.id as string) : null;
 
     // Cursor is a compound string: "<device_id>|<updated_at_iso>".
@@ -133,7 +135,10 @@ export class SettingsController {
     });
     const next =
       result.nextCursor &&
-      encodeCursor({ sort_key: null, id: `${result.nextCursor.id}|${result.nextCursor.updatedAt}` });
+      this.pagination.encodeCursor({
+        sort_key: null,
+        id: `${result.nextCursor.id}|${result.nextCursor.updatedAt}`,
+      });
     return { data: result.data, total_count: result.totalCount, next_cursor: next ?? null };
   }
 

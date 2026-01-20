@@ -6,9 +6,9 @@ import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
 import { IRolesGuard } from '../auth/roles.guard.interface';
 import { IScopeService } from '../auth/scope.service.interface';
 import type { AuthUser } from '../auth/types';
-import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { IPaginationHelper } from '../shared/pagination.helper.interface';
 import { parsePageSize } from '../shared/pagination-query';
-import { UsersRepository } from './users.repository';
+import { IUsersRepository } from './users.repository.interface';
 import { UsersListResponseDto } from './responses.dto';
 
 @ApiTags('directory')
@@ -17,8 +17,9 @@ import { UsersListResponseDto } from './responses.dto';
 @Controller('internal/v1')
 export class UsersController {
   constructor(
-    private readonly users: UsersRepository,
+    private readonly users: IUsersRepository,
     private readonly scope: IScopeService,
+    private readonly pagination: IPaginationHelper,
   ) {}
 
   @Get('tenants/:tenant_id/users')
@@ -33,7 +34,7 @@ export class UsersController {
   ) {
     await this.scope.assertTenantInScope(user, tenantId);
     const pageSize = parsePageSize({ pageSizeRaw });
-    const c = decodeCursor(cursor);
+    const c = this.pagination.decodeCursor(cursor);
     const userIdCursor = typeof c?.id === 'string' ? (c.id as string) : null;
 
     const result = await this.users.listWithDepartments({
@@ -45,7 +46,8 @@ export class UsersController {
     });
 
     const nextCursor =
-      result.nextCursor && encodeCursor({ sort_key: null, id: result.nextCursor.id });
+      result.nextCursor &&
+      this.pagination.encodeCursor({ sort_key: null, id: result.nextCursor.id });
     return { data: result.data, total_count: result.totalCount, next_cursor: nextCursor ?? null };
   }
 

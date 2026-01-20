@@ -5,7 +5,7 @@ import * as request from 'supertest';
 
 import { AppModule } from '../app.module';
 import { HttpExceptionFilter } from '../shared/http-exception.filter';
-import { CognitoAuthService } from './cognito-auth.service';
+import { ICognitoAuthService } from './cognito-auth.service.interface';
 
 describe('Cognito auth signup contract', () => {
   let app: INestApplication;
@@ -27,7 +27,7 @@ describe('Cognito auth signup contract', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     })
-      .overrideProvider(CognitoAuthService)
+      .overrideProvider(ICognitoAuthService)
       .useValue({ signUp })
       .compile();
 

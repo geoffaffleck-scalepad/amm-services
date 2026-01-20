@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
 
 import { CognitoAuthController } from './cognito-auth.controller';
-import { CognitoAuthService } from './cognito-auth.service';
-import { SignupProvisioningService } from './signup-provisioning.service';
+import { ICognitoAuthService } from './cognito-auth.service.interface';
+import { ISignupProvisioningService } from './signup-provisioning.service.interface';
 
 describe('CognitoAuthController', () => {
   const makeCognito = () => ({
@@ -23,8 +23,8 @@ describe('CognitoAuthController', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [CognitoAuthController],
       providers: [
-        { provide: CognitoAuthService, useValue: cognito },
-        { provide: SignupProvisioningService, useValue: provisioning },
+        { provide: ICognitoAuthService, useValue: cognito },
+        { provide: ISignupProvisioningService, useValue: provisioning },
       ],
     }).compile();
     return { controller: moduleRef.get(CognitoAuthController), cognito, provisioning };

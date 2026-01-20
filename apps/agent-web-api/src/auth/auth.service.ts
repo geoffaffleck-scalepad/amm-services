@@ -5,20 +5,22 @@ import {
 } from '@nestjs/common';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
-import { EnvService } from '../env/env.service';
-import { PartnerUsersRepository } from './partner-users.repository';
+import { IEnvService } from '../env/env.service.interface';
+import { IPartnerUsersRepository } from './partner-users.repository.interface';
 import type { AuthUser } from './types';
+import { IAuthService } from './auth.service.interface';
 
 @Injectable()
-export class AuthService {
+export class AuthService extends IAuthService {
   private readonly issuer: string;
   private readonly audience: string;
   private readonly jwks: ReturnType<typeof createRemoteJWKSet>;
 
   constructor(
-    env: EnvService,
-    private readonly partnerUsers: PartnerUsersRepository,
+    env: IEnvService,
+    private readonly partnerUsers: IPartnerUsersRepository,
   ) {
+    super();
     this.issuer = env.get('COGNITO_ISSUER');
     this.audience = env.get('COGNITO_AUDIENCE');
     const jwksUrl = new URL(`${this.issuer}/.well-known/jwks.json`);

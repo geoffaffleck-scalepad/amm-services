@@ -23,7 +23,7 @@ CREATE TABLE partner_users (
   status text NOT NULL DEFAULT 'active',
   created_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_by uuid NULL REFERENCES partner_users (id) ON DELETE SET NULL,
+  updated_by uuid NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 

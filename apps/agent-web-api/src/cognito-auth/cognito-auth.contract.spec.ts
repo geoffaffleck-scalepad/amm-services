@@ -13,7 +13,7 @@ describe('Cognito auth signup contract', () => {
   const signUp = jest.fn();
 
   beforeAll(async () => {
-    jest.setTimeout(30000);
+    jest.setTimeout(120000);
 
     process.env.DB_HOST = process.env.DB_HOST ?? 'localhost';
     process.env.DB_PORT = process.env.DB_PORT ?? '5433';

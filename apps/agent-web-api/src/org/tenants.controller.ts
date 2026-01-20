@@ -91,8 +91,8 @@ export class TenantsController {
       status,
       q,
       pageSize,
-      cursorName: c?.sort_key ?? null,
-      cursorId: c?.id ?? null,
+      cursorName: typeof c?.sort_key === 'string' ? c.sort_key : null,
+      cursorId: typeof c?.id === 'string' ? c.id : null,
     });
     return {
       data: result.data.map((row) => ({

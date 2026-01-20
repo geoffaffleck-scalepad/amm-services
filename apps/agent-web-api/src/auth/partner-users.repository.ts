@@ -39,8 +39,9 @@ export class PartnerUsersRepository {
     manager?: EntityManager,
   ): Promise<AuthUser> {
     const repo = this.getRepo(manager);
-    await repo.upsert(
-      {
+    const existing = await repo.findOne({ where: { cognitoId: row.cognito_id } });
+    if (!existing) {
+      await repo.insert({
         id: row.id,
         cognitoId: row.cognito_id,
         name: row.name ?? null,
@@ -50,9 +51,20 @@ export class PartnerUsersRepository {
         createdBy: row.created_by,
         updatedBy: row.updated_by,
         updatedAt: new Date(),
-      },
-      ['cognitoId'],
-    );
+      });
+    } else {
+      await repo.update(
+        { cognitoId: row.cognito_id },
+        {
+          name: row.name ?? null,
+          role: row.role,
+          partnerId: row.partner_id,
+          status: row.status,
+          updatedBy: row.updated_by,
+          updatedAt: new Date(),
+        },
+      );
+    }
     const saved = await repo.findOneOrFail({ where: { cognitoId: row.cognito_id } });
     return {
       partner_user_id: saved.id,

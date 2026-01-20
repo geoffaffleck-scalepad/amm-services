@@ -13,7 +13,7 @@
     "start:debug": "nest start --debug --watch",
     "lint": "eslint .",
     "test": "jest",
-    "test:contract": "docker compose -f docker-compose.contract.yml up -d && jest --testRegex \".*\\\\.contract\\\\.spec\\\\.ts$\"",
+    "test:integration": "docker compose -f docker-compose.contract.yml up -d && jest --testRegex \".*\\\\.contract\\\\.spec\\\\.ts$\"",
     "test:unit": "jest --testPathIgnorePatterns \"\\.contract\\.spec\\.ts$\"",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",

@@ -12,12 +12,13 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "lint": "eslint .",
+    "up": "docker compose up",
     "test": "jest",
-    "test:integration": "docker compose -f docker-compose.contract.yml up -d && jest --testRegex \".*\\\\.contract\\\\.spec\\\\.ts$\"",
+    "test:integration": "docker compose -f docker-compose.contract.yml up -d && npm run migration:run:ts && jest --testRegex \".*\\\\.contract\\\\.spec\\\\.ts$\"",
     "test:unit": "jest --testPathIgnorePatterns \"\\.contract\\.spec\\.ts$\"",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
-    "test:all": "npm run test:unit & npm run test:contract && wait"
+    "test:all": "npm run test:unit & npm run test:integration && wait"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.10",

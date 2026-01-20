@@ -7,8 +7,6 @@ services:
       POSTGRES_PASSWORD: agent_password
     ports:
       - "5433:5432"
-    volumes:
-      - ./docker/db/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U agent_app -d agent_usage"]
       interval: 5s

@@ -1,4 +1,10 @@
+import { Test } from '@nestjs/testing';
+
 import { DevicesController } from './devices.controller';
+import { DevicesRepository } from './devices.repository';
+import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
+import { RolesGuard } from '../auth/roles.guard';
+import { ScopeService } from '../auth/scope.service';
 
 describe('DevicesController', () => {
   const makeRepo = () => ({
@@ -9,6 +15,22 @@ describe('DevicesController', () => {
   const makeScope = () => ({
     assertTenantInScope: jest.fn().mockResolvedValue(undefined),
   });
+
+  const createModule = async (devices: ReturnType<typeof makeRepo>, scope: ReturnType<typeof makeScope>) =>
+    Test.createTestingModule({
+      controllers: [DevicesController],
+      providers: [
+        { provide: DevicesRepository, useValue: devices },
+        { provide: ScopeService, useValue: scope },
+        { provide: IJwtAuthGuard, useValue: { canActivate: () => true } },
+        { provide: RolesGuard, useValue: { canActivate: () => true } },
+      ],
+    })
+      .overrideGuard(IJwtAuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(RolesGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
   it('lists devices using repository and maps response', async () => {
     const devices = makeRepo();
@@ -41,7 +63,8 @@ describe('DevicesController', () => {
       nextCursor: { sort_key: 0, id: 'dev-1' },
     });
 
-    const controller = new DevicesController(devices as any, scope as any);
+    const moduleRef = await createModule(devices, scope);
+    const controller = moduleRef.get(DevicesController);
     const res = await controller.listDevices(
       {} as any,
       'tenant-1',
@@ -104,7 +127,8 @@ describe('DevicesController', () => {
       agentVersion: null,
     });
 
-    const controller = new DevicesController(devices as any, scope as any);
+    const moduleRef = await createModule(devices, scope);
+    const controller = moduleRef.get(DevicesController);
     const res = await controller.getDevice({} as any, 'tenant-1', 'dev-2');
 
     expect(scope.assertTenantInScope).toHaveBeenCalledWith({}, 'tenant-1');

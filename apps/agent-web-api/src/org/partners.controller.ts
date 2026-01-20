@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -24,7 +24,7 @@ import { PartnerDto, PartnersListResponseDto } from './responses.dto';
 
 @ApiTags('org')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(IJwtAuthGuard, RolesGuard)
 @Controller('internal/v1/partners')
 export class PartnersController {
   constructor(private readonly partners: PartnersRepository) {}

@@ -10,7 +10,7 @@ import {
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/current-user.decorator';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
 import { RolesGuard } from '../auth/roles.guard';
 import { ScopeService } from '../auth/scope.service';
 import type { AuthUser } from '../auth/types';
@@ -20,7 +20,7 @@ import { parsePageSize } from '../shared/pagination-query';
 
 @ApiTags('settings')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(IJwtAuthGuard, RolesGuard)
 @Controller('internal/v1')
 export class SettingsController {
   constructor(

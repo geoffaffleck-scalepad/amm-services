@@ -13,7 +13,7 @@ import {
 import { ApiBearerAuth, ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/current-user.decorator';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ScopeService } from '../auth/scope.service';
@@ -24,7 +24,7 @@ import { DepartmentDto, DepartmentsListResponseDto } from './responses.dto';
 
 @ApiTags('org')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(IJwtAuthGuard, RolesGuard)
 @Controller('internal/v1')
 export class DepartmentsController {
   constructor(

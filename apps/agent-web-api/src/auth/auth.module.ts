@@ -4,7 +4,8 @@ import { EnvModule } from '../env/env.module';
 import { TypeOrmModule } from '../db/typeorm.module';
 import { AuthService } from './auth.service';
 import { PartnerUsersRepository } from './partner-users.repository';
-import { JwtAuthGuard } from './jwt-auth.guard';
+import { JwtAuthGuardImpl } from './jwt-auth.guard';
+import { IJwtAuthGuard } from './jwt-auth.guard.interface';
 import { JwtVerifyOnlyGuard } from './jwt-verify-only.guard';
 import { ScopeService } from './scope.service';
 import { RolesGuard } from './roles.guard';
@@ -14,7 +15,7 @@ import { RolesGuard } from './roles.guard';
   providers: [
     AuthService,
     PartnerUsersRepository,
-    JwtAuthGuard,
+    { provide: IJwtAuthGuard, useClass: JwtAuthGuardImpl },
     JwtVerifyOnlyGuard,
     ScopeService,
     RolesGuard,
@@ -22,7 +23,7 @@ import { RolesGuard } from './roles.guard';
   exports: [
     AuthService,
     PartnerUsersRepository,
-    JwtAuthGuard,
+    IJwtAuthGuard,
     JwtVerifyOnlyGuard,
     ScopeService,
     RolesGuard,

@@ -3,22 +3,23 @@ import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/current-user.decorator';
 import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
-import { RolesGuard } from '../auth/roles.guard';
-import { ScopeService } from '../auth/scope.service';
+import { IRolesGuard } from '../auth/roles.guard.interface';
+import { IScopeService } from '../auth/scope.service.interface';
 import type { AuthUser } from '../auth/types';
-import { decodeCursor, encodeCursor } from '../shared/pagination';
+import { IPaginationHelper } from '../shared/pagination.helper.interface';
 import { parsePageSize } from '../shared/pagination-query';
-import { DevicesRepository } from './devices.repository';
+import { IDevicesRepository } from './devices.repository.interface';
 import { DeviceDto, DevicesListResponseDto } from './responses.dto';
 
 @ApiTags('devices')
 @ApiBearerAuth()
-@UseGuards(IJwtAuthGuard, RolesGuard)
+@UseGuards(IJwtAuthGuard, IRolesGuard)
 @Controller('internal/v1')
 export class DevicesController {
   constructor(
-    private readonly devices: DevicesRepository,
-    private readonly scope: ScopeService,
+    private readonly devices: IDevicesRepository,
+    private readonly scope: IScopeService,
+    private readonly pagination: IPaginationHelper,
   ) {}
 
   @Get('tenants/:tenant_id/devices')
@@ -37,7 +38,7 @@ export class DevicesController {
 	  ) {
 	    await this.scope.assertTenantInScope(user, tenantId);
 	    const pageSize = parsePageSize({ pageSizeRaw });
-	    const c = decodeCursor(cursor);
+	    const c = this.pagination.decodeCursor(cursor);
 	    const cursorEpoch = typeof c?.sort_key === 'number' ? (c.sort_key as number) : null;
 	    const cursorDeviceId = typeof c?.id === 'string' ? (c.id as string) : null;
 
@@ -77,7 +78,7 @@ export class DevicesController {
 
     const nextCursor =
       result.nextCursor &&
-      encodeCursor({
+      this.pagination.encodeCursor({
         sort_key: result.nextCursor.sort_key,
         id: result.nextCursor.id,
       });

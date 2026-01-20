@@ -1,10 +1,11 @@
 import { Test } from '@nestjs/testing';
 
 import { DevicesController } from './devices.controller';
-import { DevicesRepository } from './devices.repository';
+import { IDevicesRepository } from './devices.repository.interface';
 import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
-import { RolesGuard } from '../auth/roles.guard';
-import { ScopeService } from '../auth/scope.service';
+import { IRolesGuard } from '../auth/roles.guard.interface';
+import { IScopeService } from '../auth/scope.service.interface';
+import { IPaginationHelper } from '../shared/pagination.helper.interface';
 
 describe('DevicesController', () => {
   const makeRepo = () => ({
@@ -16,19 +17,23 @@ describe('DevicesController', () => {
     assertTenantInScope: jest.fn().mockResolvedValue(undefined),
   });
 
-  const createModule = async (devices: ReturnType<typeof makeRepo>, scope: ReturnType<typeof makeScope>) =>
+  const createModule = async (
+    devices: ReturnType<typeof makeRepo>,
+    scope: ReturnType<typeof makeScope>,
+  ) =>
     Test.createTestingModule({
       controllers: [DevicesController],
       providers: [
-        { provide: DevicesRepository, useValue: devices },
-        { provide: ScopeService, useValue: scope },
+        { provide: IDevicesRepository, useValue: devices },
+        { provide: IScopeService, useValue: scope },
+        { provide: IPaginationHelper, useValue: { decodeCursor: jest.fn(), encodeCursor: jest.fn(() => 'cursor') } },
         { provide: IJwtAuthGuard, useValue: { canActivate: () => true } },
-        { provide: RolesGuard, useValue: { canActivate: () => true } },
+        { provide: IRolesGuard, useValue: { canActivate: () => true } },
       ],
     })
       .overrideGuard(IJwtAuthGuard)
       .useValue({ canActivate: () => true })
-      .overrideGuard(RolesGuard)
+      .overrideGuard(IRolesGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

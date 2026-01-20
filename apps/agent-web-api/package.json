@@ -16,7 +16,8 @@
     "test:contract": "docker compose -f docker-compose.contract.yml up -d && jest --testRegex \".*\\\\.contract\\\\.spec\\\\.ts$\"",
     "test:unit": "jest --testPathIgnorePatterns \"\\.contract\\.spec\\.ts$\"",
     "test:watch": "jest --watch",
-    "test:cov": "jest --coverage"
+    "test:cov": "jest --coverage",
+    "test:all": "npm run test:unit & npm run test:contract && wait"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.10",

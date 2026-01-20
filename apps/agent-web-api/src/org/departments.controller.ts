@@ -15,8 +15,8 @@ import { ApiBearerAuth, ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse,
 import { CurrentUser } from '../auth/current-user.decorator';
 import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
 import { Roles } from '../auth/roles.decorator';
-import { RolesGuard } from '../auth/roles.guard';
-import { ScopeService } from '../auth/scope.service';
+import { IRolesGuard } from '../auth/roles.guard.interface';
+import { IScopeService } from '../auth/scope.service.interface';
 import type { AuthUser } from '../auth/types';
 import { DepartmentsRepository } from './departments.repository';
 import { CreateDepartmentDto, UpdateDepartmentDto } from './dto';
@@ -24,12 +24,12 @@ import { DepartmentDto, DepartmentsListResponseDto } from './responses.dto';
 
 @ApiTags('org')
 @ApiBearerAuth()
-@UseGuards(IJwtAuthGuard, RolesGuard)
+@UseGuards(IJwtAuthGuard, IRolesGuard)
 @Controller('internal/v1')
 export class DepartmentsController {
   constructor(
     private readonly departments: DepartmentsRepository,
-    private readonly scope: ScopeService,
+    private readonly scope: IScopeService,
   ) {}
 
   @Roles('partner_editor')

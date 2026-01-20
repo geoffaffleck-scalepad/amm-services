@@ -68,11 +68,23 @@ const buildDatabaseUrl = (): string => {
     return fromAwsSecret ?? explicitUrl;
   }
 
-  const host = process.env.DB_HOST?.trim();
-  const port = process.env.DB_PORT?.trim() || '5432';
-  const name = process.env.DB_NAME?.trim();
-  const user = process.env.DB_USER?.trim();
-  const password = process.env.DB_PASSWORD ?? '';
+  const nodeEnv = process.env.NODE_ENV ?? 'development';
+  const fallback =
+    nodeEnv === 'production'
+      ? {}
+      : {
+          DB_HOST: 'localhost',
+          DB_PORT: '5433',
+          DB_NAME: 'agent_usage',
+          DB_USER: 'agent_app',
+          DB_PASSWORD: 'agent_password',
+        };
+
+  const host = (process.env.DB_HOST ?? fallback.DB_HOST)?.trim();
+  const port = (process.env.DB_PORT ?? fallback.DB_PORT ?? '5432').trim();
+  const name = (process.env.DB_NAME ?? fallback.DB_NAME)?.trim();
+  const user = (process.env.DB_USER ?? fallback.DB_USER)?.trim();
+  const password = process.env.DB_PASSWORD ?? fallback.DB_PASSWORD ?? '';
 
   if (!host || !name || !user) {
     throw new Error(

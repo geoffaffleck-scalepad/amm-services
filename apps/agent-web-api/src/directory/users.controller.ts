@@ -14,8 +14,8 @@ import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
 import { Roles } from '../auth/roles.decorator';
-import { RolesGuard } from '../auth/roles.guard';
-import { ScopeService } from '../auth/scope.service';
+import { IRolesGuard } from '../auth/roles.guard.interface';
+import { IScopeService } from '../auth/scope.service.interface';
 import type { AuthUser } from '../auth/types';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
 import { parsePageSize } from '../shared/pagination-query';
@@ -26,13 +26,13 @@ import { BulkDepartmentAssignResponseDto, UserDirectoryItemDto, UsersListRespons
 
 @ApiTags('directory')
 @ApiBearerAuth()
-@UseGuards(IJwtAuthGuard, RolesGuard)
+@UseGuards(IJwtAuthGuard, IRolesGuard)
 @Controller('internal/v1')
 export class UsersController {
   constructor(
     private readonly users: UsersRepository,
     private readonly departments: DepartmentsRepository,
-    private readonly scope: ScopeService,
+    private readonly scope: IScopeService,
   ) {}
 
   @Get('tenants/:tenant_id/users')

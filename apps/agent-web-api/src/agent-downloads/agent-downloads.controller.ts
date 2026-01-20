@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
-import { RolesGuard } from '../auth/roles.guard';
+import { IRolesGuard } from '../auth/roles.guard.interface';
 import { AgentReleasesService } from './agent-releases.service';
 import { AgentDownloadQueryDto, AgentReleaseQueryDto } from './dto';
 import { AgentDownloadLinksResponseDto, AgentReleaseDto, AgentReleasesListResponseDto } from './responses.dto';
@@ -11,7 +11,7 @@ import { parsePageSize } from '../shared/pagination-query';
 
 @ApiTags('agent-downloads')
 @ApiBearerAuth()
-@UseGuards(IJwtAuthGuard, RolesGuard)
+@UseGuards(IJwtAuthGuard, IRolesGuard)
 @Controller('v1/agent')
 export class AgentDownloadsController {
   constructor(private readonly releases: AgentReleasesService) {}

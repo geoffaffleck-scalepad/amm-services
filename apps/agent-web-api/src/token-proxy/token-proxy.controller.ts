@@ -15,14 +15,14 @@ import type { Request, Response } from 'express';
 
 import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
 import { Roles } from '../auth/roles.decorator';
-import { RolesGuard } from '../auth/roles.guard';
+import { IRolesGuard } from '../auth/roles.guard.interface';
 import { TokenProxyService } from './token-proxy.service';
 import { REQUEST_ID_HEADER } from '../shared/request-id.middleware';
 import { EnvService } from '../env/env.service';
 
 @ApiTags('enrollment-tokens')
 @ApiBearerAuth()
-@UseGuards(IJwtAuthGuard, RolesGuard)
+@UseGuards(IJwtAuthGuard, IRolesGuard)
 @Controller('internal/v1')
 export class TokenProxyController {
   constructor(

@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 
+import { IPaginationHelper } from './pagination.helper.interface';
+
 export type CursorPayload = {
   sort_key: unknown;
   id: unknown;
@@ -51,5 +53,15 @@ export function decodeCursor(cursor?: string): CursorPayload | null {
     return parsed;
   } catch {
     return null;
+  }
+}
+
+export class PaginationHelper extends IPaginationHelper {
+  encodeCursor(payload: CursorPayload): string {
+    return encodeCursor(payload);
+  }
+
+  decodeCursor(cursor?: string): CursorPayload | null {
+    return decodeCursor(cursor);
   }
 }

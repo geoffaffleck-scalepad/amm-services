@@ -8,7 +8,9 @@ import { JwtAuthGuardImpl } from './jwt-auth.guard';
 import { IJwtAuthGuard } from './jwt-auth.guard.interface';
 import { JwtVerifyOnlyGuard } from './jwt-verify-only.guard';
 import { ScopeService } from './scope.service';
+import { IScopeService } from './scope.service.interface';
 import { RolesGuard } from './roles.guard';
+import { IRolesGuard } from './roles.guard.interface';
 
 @Module({
   imports: [EnvModule, TypeOrmModule],
@@ -17,16 +19,16 @@ import { RolesGuard } from './roles.guard';
     PartnerUsersRepository,
     { provide: IJwtAuthGuard, useClass: JwtAuthGuardImpl },
     JwtVerifyOnlyGuard,
-    ScopeService,
-    RolesGuard,
+    { provide: IScopeService, useClass: ScopeService },
+    { provide: IRolesGuard, useClass: RolesGuard },
   ],
   exports: [
     AuthService,
     PartnerUsersRepository,
     IJwtAuthGuard,
     JwtVerifyOnlyGuard,
-    ScopeService,
-    RolesGuard,
+    IScopeService,
+    IRolesGuard,
   ],
 })
 export class AuthModule {}

@@ -11,21 +11,21 @@ import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import { CurrentUser } from '../auth/current-user.decorator';
 import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
-import { RolesGuard } from '../auth/roles.guard';
-import { ScopeService } from '../auth/scope.service';
+import { IRolesGuard } from '../auth/roles.guard.interface';
+import { IScopeService } from '../auth/scope.service.interface';
 import type { AuthUser } from '../auth/types';
-import { DevicesRepository } from '../devices/devices.repository';
+import { IDevicesRepository } from '../devices/devices.repository.interface';
 import { decodeCursor, encodeCursor } from '../shared/pagination';
 import { parsePageSize } from '../shared/pagination-query';
 
 @ApiTags('settings')
 @ApiBearerAuth()
-@UseGuards(IJwtAuthGuard, RolesGuard)
+@UseGuards(IJwtAuthGuard, IRolesGuard)
 @Controller('internal/v1')
 export class SettingsController {
   constructor(
-    private readonly scope: ScopeService,
-    private readonly devices: DevicesRepository,
+    private readonly scope: IScopeService,
+    private readonly devices: IDevicesRepository,
   ) {}
 
   @Get('tenants/:tenant_id/devices/information')

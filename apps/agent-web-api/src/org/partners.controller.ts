@@ -12,7 +12,7 @@ import {
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import { IJwtAuthGuard } from '../auth/jwt-auth.guard.interface';
-import { RolesGuard } from '../auth/roles.guard';
+import { IRolesGuard } from '../auth/roles.guard.interface';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/types';
@@ -24,7 +24,7 @@ import { PartnerDto, PartnersListResponseDto } from './responses.dto';
 
 @ApiTags('org')
 @ApiBearerAuth()
-@UseGuards(IJwtAuthGuard, RolesGuard)
+@UseGuards(IJwtAuthGuard, IRolesGuard)
 @Controller('internal/v1/partners')
 export class PartnersController {
   constructor(private readonly partners: PartnersRepository) {}
@@ -75,8 +75,8 @@ export class PartnersController {
       status,
       q,
       pageSize,
-      cursorName: c?.sort_key ?? null,
-      cursorId: c?.id ?? null,
+      cursorName: typeof c?.sort_key === 'string' ? c.sort_key : null,
+      cursorId: typeof c?.id === 'string' ? c.id : null,
       limitToPartnerId: user.role === 'platform_admin' ? null : user.partner_id,
     });
     return {

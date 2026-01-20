@@ -3,26 +3,28 @@ import type { EntityManager } from 'typeorm';
 
 import { Device } from '../db/entities/device.entity';
 import { TypeOrmService } from '../db/typeorm.service';
+import type {
+  DeviceUpdatedBetweenFilters,
+  DevicesListAllFilters,
+  DevicesListAllResult,
+  DevicesListFilters,
+  DevicesListResult,
+  DevicesUpdatedBetweenFilters,
+  DevicesUpdatedBetweenResult,
+} from './devices.repository.interface';
+import { IDevicesRepository } from './devices.repository.interface';
 
 @Injectable()
-export class DevicesRepository {
-  constructor(private readonly typeorm: TypeOrmService) {}
+export class DevicesRepository extends IDevicesRepository {
+  constructor(private readonly typeorm: TypeOrmService) {
+    super();
+  }
 
   private getRepo(manager?: EntityManager) {
     return this.typeorm.getRepository(Device, manager);
   }
 
-  async listDevices(opts: {
-    tenantId: string;
-    status?: string;
-    osName?: string;
-    agentVersion?: string;
-    lastSeenFrom?: string;
-    lastSeenTo?: string;
-    pageSize: number;
-    cursorEpoch?: number | null;
-    cursorDeviceId?: string | null;
-  }) {
+  async listDevices(opts: DevicesListFilters): Promise<DevicesListResult> {
     const repo = this.getRepo();
     const qb = repo.createQueryBuilder('d').where('d.tenantId = :tenantId', {
       tenantId: opts.tenantId,
@@ -85,7 +87,7 @@ export class DevicesRepository {
     return this.getRepo().findOne({ where: { tenantId, id: deviceId } });
   }
 
-  async listAllByTenant(opts: { tenantId: string; pageSize: number; cursorId?: string | null }) {
+  async listAllByTenant(opts: DevicesListAllFilters): Promise<DevicesListAllResult> {
     const repo = this.getRepo();
     const qb = repo.createQueryBuilder('d').where('d.tenantId = :tenantId', {
       tenantId: opts.tenantId,
@@ -105,13 +107,7 @@ export class DevicesRepository {
     return { data: rows, totalCount, nextCursor };
   }
 
-  async listUpdatedBetween(opts: {
-    tenantId: string;
-    updatedFrom: string;
-    updatedTo: string;
-    pageSize: number;
-    cursor?: { id: string; updatedAt: string } | null;
-  }) {
+  async listUpdatedBetween(opts: DevicesUpdatedBetweenFilters): Promise<DevicesUpdatedBetweenResult> {
     const repo = this.getRepo();
     const qb = repo
       .createQueryBuilder('d')
@@ -147,12 +143,7 @@ export class DevicesRepository {
     return { data: rows, totalCount, nextCursor };
   }
 
-  async listDeviceUpdatedBetween(opts: {
-    tenantId: string;
-    deviceId: string;
-    updatedFrom?: string;
-    updatedTo?: string;
-  }) {
+  async listDeviceUpdatedBetween(opts: DeviceUpdatedBetweenFilters): Promise<Device[]> {
     const repo = this.getRepo();
     const qb = repo
       .createQueryBuilder('d')

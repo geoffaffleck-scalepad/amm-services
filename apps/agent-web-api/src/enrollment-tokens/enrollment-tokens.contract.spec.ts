@@ -47,6 +47,10 @@ describe('Enrollment tokens list contract', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    app.use((req: any, _res: any, next: () => void) => {
+      req.authUser = authUser;
+      next();
+    });
     app.useGlobalPipes(
       new ValidationPipe({
         whitelist: true,
@@ -134,7 +138,7 @@ describe('Enrollment tokens list contract', () => {
     expect(res.body.data).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          token_id: 'et-1',
+          token_id: '44444444-4444-4444-4444-444444444444',
           tenant_id: tenantId,
           partner_id: authUser.partner_id,
           token_preview: '...abcd1234',

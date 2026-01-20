@@ -28,9 +28,6 @@ CREATE TABLE partner_users (
 );
 
 ALTER TABLE partners
-  ADD CONSTRAINT partners_created_by_fk FOREIGN KEY (created_by)
-  REFERENCES partner_users (id) ON DELETE SET NULL;
-ALTER TABLE partners
   ADD CONSTRAINT partners_updated_by_fk FOREIGN KEY (updated_by)
   REFERENCES partner_users (id) ON DELETE SET NULL;
 

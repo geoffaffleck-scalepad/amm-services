@@ -14,7 +14,7 @@
     "lint": "eslint .",
     "up": "docker compose up",
     "test": "jest",
-    "test:integration": "npm run up && jest --testRegex \".*\\\\.contract\\\\.spec\\\\.ts$\"",
+    "test:integration": "jest --testRegex \".*\\\\.contract\\\\.spec\\\\.ts$\"",
     "test:unit": "jest --testPathIgnorePatterns \"\\.contract\\.spec\\.ts$\"",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
